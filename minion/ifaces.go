@@ -40,3 +40,14 @@ func ifaceRow(ifc net.Interface, addrs []string) []any {
 	return []any{ifc.Name, int64(ifc.Index), orNil(ifc.HardwareAddr.String()), orNil(strings.Join(addrs, ", ")), orNil(int64(ifc.MTU)),
 		orNil(strings.ReplaceAll(ifc.Flags.String(), "|", ", "))}
 }
+
+// ifaceNames are the host's interfaces' names by index.
+func ifaceNames() map[int]string {
+	out := map[int]string{}
+	if list, err := net.Interfaces(); err == nil {
+		for _, i := range list {
+			out[i.Index] = i.Name
+		}
+	}
+	return out
+}

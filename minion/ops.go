@@ -54,6 +54,12 @@ const (
 	opEnv     = 27
 	opIfaces  = 28
 	opNetstat = 29
+	// opRoutes, opArp, opLogons and opSoftware answer with a table too: the
+	// host's routes, its neighbours, who is logged on, what is installed.
+	opRoutes   = 30
+	opArp      = 31
+	opLogons   = 32
+	opSoftware = 33
 )
 
 // Params, by command.

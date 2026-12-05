@@ -29,7 +29,7 @@ this README says what BOB and its minion do.
 | Persisted sessions | Declared ([The linux-elf binary](#the-linux-elf-binary)). |
 | Failover | Declared ([Failover](#failover)). |
 | Feedback | The minion tells its operators what it would only log ([Feedback](https://logoscore.github.io/logos-docs/contracts/minion-messages/sessions/#feedback)): check-ins that failed two or more in a row (`checkin_failed`, said once one works again, with the first error), its WebSocket closing when it did not close it (`ws_closed`), a connection to its TCP listener past `max_connections` (`tcp_refused`), a persisted session core did not give back (`session_not_claimed`), and a command that crashed (`task_panic`, an error: the task fails, the minion goes on). It sends them first in its next message, at once, folds one like a queued one into its count, and keeps at most 100 unsent (past that the oldest go, and a `feedback_dropped` warning says how many). The `feedback` command (op 14) sends a warning or an error of your words. |
-| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces` and `netstat` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
+| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces`, `netstat`, `routes`, `arp`, `logons` and `software` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
 | Factory commands | `build_info` and `session_info`, which BOB runs itself, never the minion, in every session of its builds ([Factory commands](#factory-commands)) |
 | Channels | `http` (numbered 1), connection schema versions 3 and 4: `reverse-call` with the parameters `method` (GET, POST, PUT; default POST) and `path_prefix` (required, no default: each connection's own; the build form's Generate makes one), and `reverse-persistent` (a WebSocket) with `path_prefix`. Version 4's `mode`: a `url-based` connection, the default, builds as a version 3 one; a `factory-based` one, whose addresses the factory is to decide, fails the build (`factory_based_http`): BOB decides none, and its minions connect to the base URL. `tcp` (2), version 1: `bind-persistent` (the minion listens and the channel dials it), `reverse-persistent` and `reverse-call`, with the channel's own fields |
 | Crypto | `aes-256-cbc-hmac-sha256` (AES-256-CBC with HMAC-SHA256); the keys core generates go into the artifact |
@@ -68,6 +68,10 @@ this README says what BOB and its minion do.
 | 27 | `env` | result `table` | |
 | 28 | `ifaces` | result `table` | |
 | 29 | `netstat` | result `table` | |
+| 30 | `routes` | result `table` | |
+| 31 | `arp` | result `table` | |
+| 32 | `logons` | result `table` | |
+| 33 | `software` | result `table` | |
 
 Op 16 (a port forward's, before the fronts were core's) is never used
 again. `switch` (op 12) is `switch_connection` as it was named before:
@@ -116,7 +120,7 @@ Actions](https://logoscore.github.io/logos-docs/contracts/task-results-and-actio
 
 ### Tables
 
-Three commands answer with a `table`: their columns on the first part, then
+Seven commands answer with a `table`: their columns on the first part, then
 their rows, in parts of half a message each (a text cell cut to half a
 part); core searches, sorts and pages them, and offers them as CSV.
 
@@ -133,6 +137,37 @@ part); core searches, sorts and pages them, and offers them as CSV.
   among the processes' file descriptors: another user's processes only for
   root, the rest left empty. On Windows from iphlpapi's owner tables
   (`GetExtendedTcpTable`, `GetExtendedUdpTable`), each socket with its pid.
+- **`routes`** lists the routing table, IPv4 and IPv6: destination, gateway
+  (empty on the link), interface, metric and flags. On Linux from
+  `/proc/net/route` (the main table) and `/proc/net/ipv6_route` (every
+  table, the local one's too), the flags the kernel's (`up`, `gateway`,
+  `host`, `reject`, ...); on Windows from `GetIpForwardTable2`, the metric
+  the route's own (`route print` adds the interface's), the flags its
+  protocol (`local`, `static`, `dhcp`, ...) and `loopback`.
+- **`arp`** lists the neighbours, IPv4's (ARP) and IPv6's (NDP): address,
+  MAC, interface, state (`REACHABLE`, `STALE`, `PERMANENT`, ...) and
+  whether it is a router. On Linux from the kernel's table over netlink
+  (`RTM_GETNEIGH`), as `ip neigh` shows it (entries that take no ARP left
+  out); on Windows from `GetIpNetTable2`, every entry, multicast's too.
+- **`logons`** lists who is logged on: user, session (its id with a
+  terminal or seat; Windows' id with its station), type, state, where it
+  comes from, when it started and its leading process. On Linux from
+  logind's session files (`/run/systemd/sessions`, users' sessions alone:
+  not a greeter's or a user manager's; logind calls them private, so a
+  systemd that changes them may need this changed), else utmp's
+  `USER_PROCESS` records as `who` reads them (glibc's layout: 384 bytes on
+  x86 and 32-bit ARM, 400 on 64-bit ARM); on Windows from the Terminal
+  Services API, every session a user holds, with the client's name and IPv4
+  address. A host with neither (a container) fails the task, saying so.
+- **`software`** lists what is installed: name, version, publisher, arch,
+  the day it was installed, size and source. On Linux from every package
+  database it finds: dpkg's (the day its file list was written, so an
+  upgrade's), apk's (no day), pacman's, and rpm's through `rpm -qa` (2
+  minutes at most); a host with none fails the task. On Windows from the
+  uninstall keys: the machine's, both registry views on a 64-bit Windows
+  (arch `64-bit` and `32-bit`), and the minion's user's (`user`), as Apps
+  & features lists them: not system components, updates, or parts of
+  another program.
 
 ### Processes
 

@@ -953,6 +953,14 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.ifaces(t)
 	case opNetstat:
 		r.netstat(t)
+	case opRoutes:
+		r.routes(t)
+	case opArp:
+		r.arp(t)
+	case opLogons:
+		r.logons(t)
+	case opSoftware:
+		r.software(ctx, t)
 	case opExit:
 		r.exit(t)
 	default:

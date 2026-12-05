@@ -328,6 +328,26 @@ var buildSchema = protocol.BuildSchema{
 			Result:      protocol.ResultTable,
 		},
 		{
+			ID: "routes", Op: 30, Label: "List routes", Default: true,
+			Description: "Lists the host's routing table, IPv4 and IPv6: each route's destination, gateway (empty on the link), interface, metric and flags (Linux) or protocol (Windows): a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "arp", Op: 31, Label: "List neighbours (ARP)", Default: true,
+			Description: "Lists the host's neighbours, IPv4's (ARP) and IPv6's (NDP): each one's address, MAC, interface, state and whether it is a router: a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "logons", Op: 32, Label: "List logons", Default: true,
+			Description: "Lists who is logged on to the host: each session's user, terminal or station, type, state, where it comes from, when it started and its leading process (Linux: logind's sessions, else utmp; Windows: every session that holds a user): a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "software", Op: 33, Label: "List installed software", Default: true,
+			Description: "Lists what is installed on the host: each package's or program's name, version, publisher, architecture, install day and size (Linux: dpkg, apk, pacman and rpm's databases; Windows: the registry's uninstall keys, as Apps & features lists them): a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
 			ID: "feedback", Op: 14, Label: "Send feedback",
 			Description: "Sends a warning or an error of your words as the minion's own feedback, to try the mechanic: it shows in the session's Feedback.",
 			Params: []protocol.FieldSpec{
