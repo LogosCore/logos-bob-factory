@@ -313,6 +313,21 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
+			ID: "env", Op: 27, Label: "List environment variables", Default: true,
+			Description: "Lists the minion's environment variables, each name and value, by name: a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "ifaces", Op: 28, Label: "List network interfaces", Default: true,
+			Description: "Lists the host's network interfaces: each one's name, index, MAC, addresses with their prefix lengths, MTU and flags (up, loopback, ...): a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "netstat", Op: 29, Label: "List sockets", Default: true,
+			Description: "Lists the host's TCP and UDP sockets, IPv4 and IPv6: each one's local and remote address and port, its state, and the process that holds it where the minion may see it (on Linux, its own user's unless it runs as root): a table.",
+			Result:      protocol.ResultTable,
+		},
+		{
 			ID: "feedback", Op: 14, Label: "Send feedback",
 			Description: "Sends a warning or an error of your words as the minion's own feedback, to try the mechanic: it shows in the session's Feedback.",
 			Params: []protocol.FieldSpec{

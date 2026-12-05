@@ -947,6 +947,12 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.ps(t)
 	case opKill:
 		r.kill(ctx, t, ti.Args)
+	case opEnv:
+		r.env(t)
+	case opIfaces:
+		r.ifaces(t)
+	case opNetstat:
+		r.netstat(t)
 	case opExit:
 		r.exit(t)
 	default:

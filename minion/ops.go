@@ -49,6 +49,11 @@ const (
 	// opPs lists the host's processes, and opKill ends one of them (ps.go).
 	opPs   = 25
 	opKill = 26
+	// opEnv, opIfaces and opNetstat answer with a table (table.go): the
+	// minion's environment, the host's network interfaces, its sockets.
+	opEnv     = 27
+	opIfaces  = 28
+	opNetstat = 29
 )
 
 // Params, by command.

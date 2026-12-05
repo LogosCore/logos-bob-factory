@@ -29,7 +29,7 @@ this README says what BOB and its minion do.
 | Persisted sessions | Declared ([The linux-elf binary](#the-linux-elf-binary)). |
 | Failover | Declared ([Failover](#failover)). |
 | Feedback | The minion tells its operators what it would only log ([Feedback](https://logoscore.github.io/logos-docs/contracts/minion-messages/sessions/#feedback)): check-ins that failed two or more in a row (`checkin_failed`, said once one works again, with the first error), its WebSocket closing when it did not close it (`ws_closed`), a connection to its TCP listener past `max_connections` (`tcp_refused`), a persisted session core did not give back (`session_not_claimed`), and a command that crashed (`task_panic`, an error: the task fails, the minion goes on). It sends them first in its next message, at once, folds one like a queued one into its count, and keeps at most 100 unsent (past that the oldest go, and a `feedback_dropped` warning says how many). The `feedback` command (op 14) sends a warning or an error of your words. |
-| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes` and `ps` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
+| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces` and `netstat` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
 | Factory commands | `build_info` and `session_info`, which BOB runs itself, never the minion, in every session of its builds ([Factory commands](#factory-commands)) |
 | Channels | `http` (numbered 1), connection schema versions 3 and 4: `reverse-call` with the parameters `method` (GET, POST, PUT; default POST) and `path_prefix` (required, no default: each connection's own; the build form's Generate makes one), and `reverse-persistent` (a WebSocket) with `path_prefix`. Version 4's `mode`: a `url-based` connection, the default, builds as a version 3 one; a `factory-based` one, whose addresses the factory is to decide, fails the build (`factory_based_http`): BOB decides none, and its minions connect to the base URL. `tcp` (2), version 1: `bind-persistent` (the minion listens and the channel dials it), `reverse-persistent` and `reverse-call`, with the channel's own fields |
 | Crypto | `aes-256-cbc-hmac-sha256` (AES-256-CBC with HMAC-SHA256); the keys core generates go into the artifact |
@@ -65,6 +65,9 @@ this README says what BOB and its minion do.
 | 24 | `remove_connection` | `remove_connection` | `conn` 1 (required) |
 | 25 | `ps` | `list_processes`, `process_list` | |
 | 26 | `kill` | `kill_process` | `pid` 1 (required), `started` 2 (0), `force` 3 (false) |
+| 27 | `env` | result `table` | |
+| 28 | `ifaces` | result `table` | |
+| 29 | `netstat` | result `table` | |
 
 Op 16 (a port forward's, before the fronts were core's) is never used
 again. `switch` (op 12) is `switch_connection` as it was named before:
@@ -110,6 +113,26 @@ Actions](https://logoscore.github.io/logos-docs/contracts/task-results-and-actio
   `DISPLAY`, else `:0`; Wayland gives none); on Windows the desktop of its
   session ([The windows-exe program](#the-windows-exe-program)). It goes to
   core as a download's file does, with a name and no path.
+
+### Tables
+
+Three commands answer with a `table`: their columns on the first part, then
+their rows, in parts of half a message each (a text cell cut to half a
+part); core searches, sorts and pages them, and offers them as CSV.
+
+- **`env`** lists the minion's environment variables, name and value, by
+  name; Windows' own of a drive's working directory (`=C:`) as they are.
+- **`ifaces`** lists the host's network interfaces from Go's `net` package,
+  the same on every OS: name, index, MAC, addresses with their prefix
+  lengths, MTU and flags.
+- **`netstat`** lists the host's TCP and UDP sockets, IPv4 and IPv6: proto,
+  local address and port, remote address and port (empty for a listener),
+  state (TCP's; a connected UDP socket's ESTABLISHED), and the process
+  holding it, by pid and name. On Linux from `/proc/net/{tcp,tcp6,udp,udp6}`
+  (the minion's network namespace), a socket's process found by its inode
+  among the processes' file descriptors: another user's processes only for
+  root, the rest left empty. On Windows from iphlpapi's owner tables
+  (`GetExtendedTcpTable`, `GetExtendedUdpTable`), each socket with its pid.
 
 ### Processes
 
