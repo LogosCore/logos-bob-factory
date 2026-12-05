@@ -961,6 +961,8 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.logons(t)
 	case opSoftware:
 		r.software(ctx, t)
+	case opBattery:
+		r.battery(ctx, t, ti.Args)
 	case opExit:
 		r.exit(t)
 	default:

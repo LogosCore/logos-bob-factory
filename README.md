@@ -72,6 +72,7 @@ this README says what BOB and its minion do.
 | 31 | `arp` | result `table` | |
 | 32 | `logons` | result `table` | |
 | 33 | `software` | result `table` | |
+| 34 | `battery` | result `event_sequence` | `step` 1 (10), `interval` 2 (5s), `for` 3 (0s: until cancelled) |
 
 Op 16 (a port forward's, before the fronts were core's) is never used
 again. `switch` (op 12) is `switch_connection` as it was named before:
@@ -168,6 +169,33 @@ part); core searches, sorts and pages them, and offers them as CSV.
   (arch `64-bit` and `32-bit`), and the minion's user's (`user`), as Apps
   & features lists them: not system components, updates, or parts of
   another program.
+
+### Battery
+
+**`battery`** watches the host's battery and answers with an
+`event_sequence`: it runs until it is cancelled (or for `for`), reading the
+battery every `interval` (1s at least), and holds a place in the minion's
+max tasks meanwhile. Its first part names the title (`Battery`) and two
+event types:
+
+- `battery_level`: `level` (an int, `%`) and `charging` (a bool), at the
+  start and each time the level reaches another multiple of `step`, a
+  whole step from the last one it said, falling or rising (from 83: 70,
+  60, ...; back up: 70, 80): a level that wavers about a mark says it once,
+  and a step skipped between readings is said at the next one.
+- `power`: `source`, `ac` or `battery`, at the start and each time it
+  changes (the charger plugged in or out); not when it is unknown.
+
+Each event's time is its reading's. Events wait while the task's last part
+is still unsent (the minion has no connection): then they go together, up
+to 10000, the oldest dropped past it and counted in the part's `dropped`.
+On Linux from `/sys/class/power_supply`: the batteries' charge or energy
+together (else their capacities' mean), not a device's battery (a mouse's),
+charging when one says `Charging`, the source by the mains supplies, else
+by the batteries' status. On Windows from `GetSystemPowerStatus`. A host
+with no battery (a server, most VMs) fails the task at once: `no battery
+on this host`; a reading that fails meanwhile is said once in the output,
+and the monitor goes on.
 
 ### Processes
 

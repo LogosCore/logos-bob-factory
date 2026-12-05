@@ -348,6 +348,19 @@ var buildSchema = protocol.BuildSchema{
 			Result:      protocol.ResultTable,
 		},
 		{
+			ID: "battery", Op: 34, Label: "Watch the battery",
+			Description: "Watches the host's battery until stopped: an event as its level reaches another step (80%, 70%, ...: falling or rising a whole step, so a level that wavers says it once), with whether it charges, and one as the power source changes (the charger plugged in or out); both at the start. Linux: the power supplies in sysfs; Windows: GetSystemPowerStatus. A host with no battery ends the task at once. Events the minion cannot send yet wait (10000 at most, the oldest dropped and counted). It holds a place in the minion's max tasks while it runs.",
+			Result:      protocol.ResultEventSequence,
+			Params: []protocol.FieldSpec{
+				{Key: "step", Num: 1, Type: protocol.FieldInt, Label: "Step", Default: 10, Min: 1, Max: 50, Order: 1,
+					Description: "Percent: an event each time the level reaches another multiple of it."},
+				{Key: "interval", Num: 2, Type: protocol.FieldDuration, Label: "Read every", Default: "5s", Order: 2,
+					Description: "How often the minion reads the battery (1s at least): an event's time is its reading's."},
+				{Key: "for", Num: 3, Type: protocol.FieldDuration, Label: "For", Default: "0s", Order: 3,
+					Description: "How long it watches. Empty or 0s: until the task is cancelled."},
+			},
+		},
+		{
 			ID: "feedback", Op: 14, Label: "Send feedback",
 			Description: "Sends a warning or an error of your words as the minion's own feedback, to try the mechanic: it shows in the session's Feedback.",
 			Params: []protocol.FieldSpec{

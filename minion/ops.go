@@ -60,6 +60,9 @@ const (
 	opArp      = 31
 	opLogons   = 32
 	opSoftware = 33
+	// opBattery watches the host's battery, sending events as its level
+	// steps and its power source changes (battery.go).
+	opBattery = 34
 )
 
 // Params, by command.
@@ -143,6 +146,14 @@ const (
 	killPid     = 1
 	killStarted = 2
 	killForce   = 3
+)
+
+// A battery monitor's params: the level's step (percent), how often it
+// reads, and for how long (0: until cancelled).
+const (
+	batteryStep     = 1
+	batteryInterval = 2
+	batteryFor      = 3
 )
 
 // A reverse delegate's params.
