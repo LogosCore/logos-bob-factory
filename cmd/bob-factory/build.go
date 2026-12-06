@@ -383,6 +383,27 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
+			ID: "webcam", Op: 37, Label: "Watch the webcam",
+			Description: "Streams what the host's camera sees, live, until stopped: one video track of JPEG pictures (mjpeg: the camera's own where it gives them, else made by the minion), at the size nearest the one asked and the rate asked, played in the task's Live tab and recorded (a video, H.264). Linux: Video4Linux (/dev/video*, the minion's user in the video group); Windows: Media Foundation. Pictures the link does not carry wait 10 s at most, the oldest dropped and counted. It holds a place in the minion's max tasks while it runs.",
+			Result:      protocol.ResultMediaStream,
+			Params: []protocol.FieldSpec{
+				{Key: "size", Num: 1, Type: protocol.FieldEnum, Label: "Size", Default: "640x480", Order: 1,
+					Options: []protocol.EnumOption{{Value: "320x240", Label: "320×240"}, {Value: "640x480", Label: "640×480"},
+						{Value: "1280x720", Label: "1280×720 (HD)"}, {Value: "1920x1080", Label: "1920×1080 (Full HD)"}},
+					Description: "The camera's nearest is taken. 640×480 at 10 a second sends about 500 KB a second."},
+				{Key: "rate", Num: 2, Type: protocol.FieldEnum, Label: "Pictures a second", Default: "10", Order: 2,
+					Options: []protocol.EnumOption{{Value: "1", Label: "1"}, {Value: "2", Label: "2"}, {Value: "5", Label: "5"},
+						{Value: "10", Label: "10"}, {Value: "15", Label: "15"}, {Value: "30", Label: "30"}},
+					Description: "At most: a camera in the dark gives fewer."},
+				{Key: "device", Num: 3, Type: protocol.FieldString, Label: "Camera", MaxLength: 255, Order: 3,
+					Description: "A part of the camera's name, any case (or, on Linux, its /dev/video path): one camera must match it, else the task fails naming the host's cameras. Empty: the first."},
+				{Key: "quality", Num: 4, Type: protocol.FieldInt, Label: "JPEG quality", Default: 75, Min: 10, Max: 95, Order: 4, Advanced: true,
+					Description: "Of the pictures the minion makes (a camera with no JPEG of its own): 10 to 95."},
+				{Key: "for", Num: 5, Type: protocol.FieldDuration, Label: "For", Default: "0s", Order: 5,
+					Description: "How long it watches. Empty or 0s: until the task is stopped (or core stops it, no one watching)."},
+			},
+		},
+		{
 			ID: "feedback", Op: 14, Label: "Send feedback",
 			Description: "Sends a warning or an error of your words as the minion's own feedback, to try the mechanic: it shows in the session's Feedback.",
 			Params: []protocol.FieldSpec{

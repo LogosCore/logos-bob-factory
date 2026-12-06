@@ -90,7 +90,7 @@ func servePulse(l net.Listener, samples [][]byte) error {
 				w.str("")                                      // its name
 				w.b = append(w.b, 'U', 0, 0, 0, 0, 0, 0, 0, 9) // latency
 				w.str("driver.c")
-				w.u32(0)                         // flags
+				w.u32(0)                                            // flags
 				w.props("device.class", "sound", "device.bus", bus) // (13)
 				w.b = append(w.b, 'U', 0, 0, 0, 0, 0, 0, 0, 9)
 				w.b = binary.BigEndian.AppendUint32(append(w.b, 'V'), pulseVolumeNorm) // (15)

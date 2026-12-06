@@ -68,6 +68,8 @@ const (
 	// opAudioInputs lists the inputs opMicrophone may record, a table
 	// (audio_inputs.go).
 	opAudioInputs = 36
+	// opWebcam streams what the host's camera sees (webcam.go).
+	opWebcam = 37
 )
 
 // Params, by command.
@@ -169,6 +171,15 @@ const (
 	microphoneChannels = 2
 	microphoneDevice   = 3
 	microphoneFor      = 4
+
+	// A webcam stream's params: its pictures' size ("640x480"), their rate
+	// (a second), the camera (a part of its name), the quality of the JPEGs
+	// made here, for how long.
+	webcamSize    = 1
+	webcamRate    = 2
+	webcamDevice  = 3
+	webcamQuality = 4
+	webcamFor     = 5
 )
 
 // A reverse delegate's params.
