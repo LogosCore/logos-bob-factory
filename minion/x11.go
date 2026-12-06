@@ -24,8 +24,10 @@ import (
 // root window; RandR's monitors, for one screen of several. Plain Go over
 // the display's socket: the minion takes no library, and no cgo, for it.
 
-// xWait bounds a screenshot's talk with the X server.
-const xWait = 15 * time.Second
+// xWait bounds each exchange with the X server: connecting, and each
+// request and its reply (a screen stream holds its connection far longer;
+// tests shorten it).
+var xWait = 15 * time.Second
 
 // xMaxReply bounds a reply: a picture of 16384 × 16384 pixels.
 const xMaxReply = 1 << 30
@@ -338,6 +340,8 @@ var xErrors = map[byte]string{1: "BadRequest", 2: "BadValue", 3: "BadWindow", 5:
 // passed over.
 func (x *xConn) request(req []byte) ([]byte, error) {
 	x.seq++
+	// Its own deadline: a connection may serve requests for hours.
+	_ = x.c.SetDeadline(time.Now().Add(xWait))
 	if _, err := x.c.Write(req); err != nil {
 		return nil, err
 	}

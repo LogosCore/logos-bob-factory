@@ -29,7 +29,7 @@ this README says what BOB and its minion do.
 | Persisted sessions | Declared ([The linux-elf binary](#the-linux-elf-binary)). |
 | Failover | Declared ([Failover](#failover)). |
 | Feedback | The minion tells its operators what it would only log ([Feedback](https://logoscore.github.io/logos-docs/contracts/minion-messages/sessions/#feedback)): check-ins that failed two or more in a row (`checkin_failed`, said once one works again, with the first error), its WebSocket closing when it did not close it (`ws_closed`), a connection to its TCP listener past `max_connections` (`tcp_refused`), a persisted session core did not give back (`session_not_claimed`), and a command that crashed (`task_panic`, an error: the task fails, the minion goes on). It sends them first in its next message, at once, folds one like a queued one into its count, and keeps at most 100 unsent (past that the oldest go, and a `feedback_dropped` warning says how many). The `feedback` command (op 14) sends a warning or an error of your words. |
-| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces`, `netstat`, `routes`, `arp`, `logons`, `software`, `audio_inputs` and `video_inputs` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `battery`, `microphone`, `webcam`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
+| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces`, `netstat`, `routes`, `arp`, `logons`, `software`, `audio_inputs` and `video_inputs` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `battery`, `microphone`, `webcam`, `screen_stream`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
 | Factory commands | `build_info` and `session_info`, which BOB runs itself, never the minion, in every session of its builds ([Factory commands](#factory-commands)) |
 | Channels | `http` (numbered 1), connection schema versions 3 and 4: `reverse-call` with the parameters `method` (GET, POST, PUT; default POST) and `path_prefix` (required, no default: each connection's own; the build form's Generate makes one), and `reverse-persistent` (a WebSocket) with `path_prefix`. Version 4's `mode`: a `url-based` connection, the default, builds as a version 3 one; a `factory-based` one, whose addresses the factory is to decide, fails the build (`factory_based_http`): BOB decides none, and its minions connect to the base URL. `tcp` (2), version 1: `bind-persistent` (the minion listens and the channel dials it), `reverse-persistent` and `reverse-call`, with the channel's own fields |
 | Crypto | `aes-256-cbc-hmac-sha256` (AES-256-CBC with HMAC-SHA256); the keys core generates go into the artifact |
@@ -77,6 +77,7 @@ this README says what BOB and its minion do.
 | 36 | `audio_inputs` | result `table` | |
 | 37 | `webcam` | result `media_stream` | `size` 1 (640x480), `rate` 2 (10), `device` 3, `quality` 4 (75), `for` 5 (0s: until stopped) |
 | 38 | `video_inputs` | result `table` | |
+| 39 | `screen_stream` | result `media_stream` | `screen` 1 (0: every one), `rate` 2 (5), `scale` 3 (100), `quality` 4 (70), `x_display` 5, `for` 6 (0s: until stopped) |
 
 Op 16 (a port forward's, before the fronts were core's) is never used
 again. `switch` (op 12) is `switch_connection` as it was named before:
@@ -284,6 +285,27 @@ taken ends it failed.
 - **`device`**: a part of a camera's name (or, on Linux, its path), any
   case; one camera must match it, else the task fails naming the host's
   cameras. Empty: the first. [`video_inputs`](#tables) lists them.
+
+### Screen stream
+
+**`screen_stream`** streams the host's screen and answers with a
+`media_stream`: one video track (`mjpeg`, made by the minion with Go's
+encoder at `quality`) of every screen in one picture (`screen` 0) or one
+of them (1 the main one, then the others), as `screenshot` takes them,
+at `rate` pictures a second at most, made `scale` percent of the
+screen's size (each pixel its area's average), until it is stopped (or
+for `for`). A screen that does not change sends a picture each 2 s
+alone: what its viewers see stays, and one who comes later gets it.
+Core plays it in the task's Live tab and records it (a video, H.264).
+Stopped or out of time, it ends ok; a screen that can no longer be taken
+(the X display gone) ends it failed.
+
+- **Linux**: an X display (`x_display`, else `DISPLAY`, else `:0`), one
+  connection for the whole stream, GetImage of the root window (Wayland
+  gives none). **Windows**: the session's desktop by GDI, as
+  `screenshot`'s (a service in session 0 has none).
+- **Cost**: a 1920×1080 screen takes some 40 ms a picture to take and
+  encode (25 ms at 50%, 15 ms at 25%); the mouse pointer is not in it.
 
 ### Processes
 

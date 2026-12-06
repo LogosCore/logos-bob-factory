@@ -73,6 +73,8 @@ const (
 	// opVideoInputs lists the cameras opWebcam may stream, a table
 	// (video_inputs.go).
 	opVideoInputs = 38
+	// opScreenStream streams the host's screen (screen_stream.go).
+	opScreenStream = 39
 )
 
 // Params, by command.
@@ -183,6 +185,16 @@ const (
 	webcamDevice  = 3
 	webcamQuality = 4
 	webcamFor     = 5
+
+	// A screen stream's params: the screen (0 every one), the rate (a
+	// second), the scale (percent), the JPEGs' quality, the X display, for
+	// how long.
+	screenStreamScreen   = 1
+	screenStreamRate     = 2
+	screenStreamScale    = 3
+	screenStreamQuality  = 4
+	screenStreamXDisplay = 5
+	screenStreamFor      = 6
 )
 
 // A reverse delegate's params.

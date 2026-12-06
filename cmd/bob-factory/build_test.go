@@ -60,7 +60,7 @@ func TestCommands(t *testing.T) {
 	for _, c := range buildSchema.TargetCommands(target) {
 		ids = append(ids, c.ID)
 	}
-	if got := strings.Join(ids, " "); got != "sleep exit hello ls download stream_download upload stream_upload rm walk shell switch switch_connection edit_connection add_connection remove_connection volumes screenshot ps kill env ifaces netstat routes arp logons software battery audio_inputs microphone video_inputs webcam feedback tunnel reverse_tunnel delegate reverse_delegate" {
+	if got := strings.Join(ids, " "); got != "sleep exit hello ls download stream_download upload stream_upload rm walk shell switch switch_connection edit_connection add_connection remove_connection volumes screenshot ps kill env ifaces netstat routes arp logons software battery audio_inputs microphone screen_stream video_inputs webcam feedback tunnel reverse_tunnel delegate reverse_delegate" {
 		t.Errorf("linux-elf: %s", got)
 	}
 }

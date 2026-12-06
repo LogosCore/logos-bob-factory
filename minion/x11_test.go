@@ -366,3 +366,30 @@ func TestXvfb(t *testing.T) {
 		t.Fatalf("another cookie: %v", err)
 	}
 }
+
+// A connection held past xWait (a screen stream's) still takes pictures:
+// each request has its own deadline, not the connection one from its start.
+func TestXHeldPastItsWait(t *testing.T) {
+	was := xWait
+	xWait = 200 * time.Millisecond
+	t.Cleanup(func() { xWait = was })
+	f := &fakeX{w: 6, h: 4, cookie: []byte("0123456789abcdef")}
+	display := startFakeX(t, f)
+	host, _ := os.Hostname()
+	auth := filepath.Join(t.TempDir(), "Xauthority")
+	if err := os.WriteFile(auth, xauthEntry(xFamilyLocal, host, "0", f.cookie), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XAUTHORITY", auth)
+	src, err := openScreen(0, display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	for i := range 3 {
+		time.Sleep(150 * time.Millisecond)
+		if img, err := src.Grab(); err != nil || img.Bounds().Dx() != 6 {
+			t.Fatalf("picture %d, %s on: %v", i, time.Duration(i+1)*150*time.Millisecond, err)
+		}
+	}
+}
