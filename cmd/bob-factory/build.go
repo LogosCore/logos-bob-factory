@@ -361,6 +361,28 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
+			ID: "audio_inputs", Op: 36, Label: "List audio inputs", Default: true,
+			Description: "Lists the inputs Listen to the microphone may record: each one's input (what its Input param takes), its name, its kind (capture, or a sink's monitor: the sound the host plays), whether it is the default, its state, mute, active port (unplugged or not), bus, channels and rate: a table. Linux: the sound server (PulseAudio, or PipeWire's) of the minion's user; Windows: waveIn's devices (names cut to 31 characters), the default marked.",
+			Result:      protocol.ResultTable,
+		},
+		{
+			ID: "microphone", Op: 35, Label: "Listen to the microphone",
+			Description: "Streams what the host's microphone hears, live, until stopped: one audio track of 16-bit samples (pcm_s16le), a frame each 50 ms, played in the task's Live tab and recorded. Linux: the sound server (PulseAudio, or PipeWire's) of the minion's user, which a service's user usually lacks; a sink's monitor (\"Monitor of ...\") is the sound the host plays. Windows: waveIn (the default input, or the one named). Frames the link does not carry wait 10 s at most, the oldest dropped and counted. It holds a place in the minion's max tasks while it runs.",
+			Result:      protocol.ResultMediaStream,
+			Params: []protocol.FieldSpec{
+				{Key: "rate", Num: 1, Type: protocol.FieldEnum, Label: "Sample rate", Default: "16000", Order: 1,
+					Options: []protocol.EnumOption{{Value: "8000", Label: "8 kHz (phone)"}, {Value: "16000", Label: "16 kHz (voice)"},
+						{Value: "24000", Label: "24 kHz"}, {Value: "44100", Label: "44.1 kHz (CD)"}, {Value: "48000", Label: "48 kHz"}},
+					Description: "16 kHz mono sends 32 KB a second; 48 kHz stereo, 192 KB."},
+				{Key: "channels", Num: 2, Type: protocol.FieldEnum, Label: "Channels", Default: "1", Order: 2,
+					Options: []protocol.EnumOption{{Value: "1", Label: "Mono"}, {Value: "2", Label: "Stereo"}}},
+				{Key: "device", Num: 3, Type: protocol.FieldString, Label: "Input", MaxLength: 255, Order: 3,
+					Description: "A part of the input's name, any case (\"usb\", \"monitor of\"): one input must match it, else the task fails naming the host's inputs. List audio inputs shows them. Empty: the host's default input."},
+				{Key: "for", Num: 4, Type: protocol.FieldDuration, Label: "For", Default: "0s", Order: 4,
+					Description: "How long it listens. Empty or 0s: until the task is stopped (or core stops it, no one watching)."},
+			},
+		},
+		{
 			ID: "feedback", Op: 14, Label: "Send feedback",
 			Description: "Sends a warning or an error of your words as the minion's own feedback, to try the mechanic: it shows in the session's Feedback.",
 			Params: []protocol.FieldSpec{

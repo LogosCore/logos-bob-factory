@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -152,7 +153,10 @@ func (s *sideLane) took(res sideResult, takeBefore func(uint64) error) error {
 	s.n++
 	if res.err != nil {
 		log.Printf("side message %d: %v; its items go again", s.n, res.err)
-		s.retry = append(s.retry, res.items)
+		// But live media's frames, which go once.
+		if again := slices.DeleteFunc(slices.Clone(res.items), isMedia); len(again) > 0 {
+			s.retry = append(s.retry, again)
+		}
 		return nil
 	}
 	if err := takeBefore(res.r.pushed); err != nil {

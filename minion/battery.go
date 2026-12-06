@@ -15,7 +15,8 @@ import (
 // battery watches the host's battery (docs: contracts/task-results-and-actions,
 // event_sequence): an event as its level reaches another step (every 10%
 // by default), falling or rising, and one as the power source changes (the
-// charger plugged in or out), until the task is cancelled or its time is up.
+// charger plugged in or out), until the task is stopped or its time is up
+// (either ends it ok).
 // Events the minion cannot send yet (no connection) wait, up to
 // batteryPending, the oldest dropped past it and counted.
 
@@ -128,8 +129,9 @@ func (r *runner) battery(ctx context.Context, t *task, args protocol.Args) {
 	for {
 		select {
 		case <-ctx.Done():
+			// Stopped: how a monitor ends, ok as a tunnel's Stop.
 			flush(true)
-			r.end(t, false, nil, "cancelled")
+			r.end(t, true, nil, "")
 			return
 		case <-deadline:
 			flush(true)

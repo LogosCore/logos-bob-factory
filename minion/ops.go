@@ -63,6 +63,11 @@ const (
 	// opBattery watches the host's battery, sending events as its level
 	// steps and its power source changes (battery.go).
 	opBattery = 34
+	// opMicrophone streams what the host's microphone hears (microphone.go).
+	opMicrophone = 35
+	// opAudioInputs lists the inputs opMicrophone may record, a table
+	// (audio_inputs.go).
+	opAudioInputs = 36
 )
 
 // Params, by command.
@@ -154,6 +159,16 @@ const (
 	batteryStep     = 1
 	batteryInterval = 2
 	batteryFor      = 3
+)
+
+// A microphone stream's params: the sample rate (Hz), channels (1 or 2),
+// the input (a part of its name; none, the host's default), and for how
+// long (0: until cancelled).
+const (
+	microphoneRate     = 1
+	microphoneChannels = 2
+	microphoneDevice   = 3
+	microphoneFor      = 4
 )
 
 // A reverse delegate's params.

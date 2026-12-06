@@ -191,14 +191,14 @@ func TestBatteryOp(t *testing.T) {
 	}
 	t.Logf("this host: %+v, events %v", rd, events)
 
-	// Cancelled: it ends so, at once.
+	// Cancelled: it ends ok, at once (Stop is how a monitor ends).
 	r := newRunner(description{Ops: []uint64{opBattery}}, &schedule{interval: time.Second})
 	r.start(protocol.TaskItem{T: protocol.ItemTask, Task: make([]byte, 16), Cmd: opBattery})
 	time.Sleep(200 * time.Millisecond)
 	r.mu.Lock()
 	r.tasks[0].cancel()
 	r.mu.Unlock()
-	if task := waitEnd(t, r, 3*time.Second); task.ok || task.err != "cancelled" {
+	if task := waitEnd(t, r, 3*time.Second); !task.ok || task.err != "" {
 		t.Fatalf("cancelled: ok %v, %q", task.ok, task.err)
 	}
 }

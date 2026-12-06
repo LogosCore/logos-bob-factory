@@ -123,6 +123,8 @@ type runner struct {
 	// connections (delegate.go).
 	tun *tunnels
 	dlg *delegates
+	// media are live media's frames waiting to go (media.go).
+	media *mediaQueue
 	// helloAsked: core asked for a hello (rehello); hello makes it.
 	helloAsked bool
 	hello      func() protocol.HelloItem
@@ -168,6 +170,7 @@ func newRunner(d description, sched *schedule) *runner {
 		switches: make(chan switchReq, 1), edits: make(chan editReq, 1), maxTasks: d.maxTasks()}
 	r.tun = newTunnels(r.nudge)
 	r.dlg = newDelegates(r.nudge)
+	r.media = newMediaQueue(r.nudge)
 	return r
 }
 
@@ -222,7 +225,7 @@ func (r *runner) pending() bool {
 			return true
 		}
 	}
-	return r.tun.pending() || r.dlg.pending()
+	return r.tun.pending() || r.dlg.pending() || r.media.pending()
 }
 
 // outgoing is the next message's items: the failed message's again, or
@@ -281,6 +284,11 @@ func (r *runner) outgoing() []any {
 		}
 		room = max(full-(full/2-left), 0)
 	}
+	// Live media's frames, in half the room left at most: before the parts,
+	// so a stream's last frames go before its task's done part.
+	med, medUsed := r.media.items(room/2, full, tunnelMaxItems)
+	items = append(items, med...)
+	room = max(room-medUsed, 0)
 parts:
 	for _, t := range r.tasks {
 		for !t.sentEnd && (len(t.out) > 0 || len(t.chunks) > 0 || len(t.pieces) > 0 || t.ended) {
@@ -393,12 +401,16 @@ func (r *runner) streamItems() []any {
 	room := r.perMessageLocked()
 	r.mu.Unlock()
 	dlg, used := r.dlg.items(room, tunnelMaxItems)
-	tun, _ := r.tun.items(max(room-used, 0), tunnelMaxItems-len(dlg))
-	return append(dlg, tun...)
+	tun, tunUsed := r.tun.items(max(room-used, 0), tunnelMaxItems-len(dlg))
+	med, _ := r.media.items(max(room-used-tunUsed, 0), room, tunnelMaxItems-len(dlg)-len(tun))
+	return append(append(dlg, tun...), med...)
 }
 
-// streamsPending: the tunnels or the delegates have something to send.
-func (r *runner) streamsPending() bool { return r.tun.pending() || r.dlg.pending() }
+// streamsPending: the tunnels, the delegates or live media have something
+// to send.
+func (r *runner) streamsPending() bool {
+	return r.tun.pending() || r.dlg.pending() || r.media.pending()
+}
 
 // roomLocked is how many more tasks the limit leaves room for: the limit
 // less the tasks whose end has not gone yet, but tunnels (a SOCKS proxy, a
@@ -443,6 +455,18 @@ func (r *runner) delivered(items []any) (exit bool) {
 			t.recv.asked = false
 		}
 	}
+	// A stream's first part delivered opens it: its frames go; its done
+	// part ends it.
+	for _, it := range items {
+		if res, ok := it.(protocol.ResultItem); ok {
+			if res.Seq == 0 {
+				r.media.opened(res.Task)
+			}
+			if res.Done {
+				r.media.forget(res.Task)
+			}
+		}
+	}
 	for _, it := range items {
 		if res, ok := it.(protocol.ResultItem); ok && res.Done && r.exitID != nil && slices.Equal(res.Task, r.exitID) {
 			return true
@@ -451,11 +475,12 @@ func (r *runner) delivered(items []any) (exit bool) {
 	return false
 }
 
-// failed: the message did not go through; it is sent again as it was.
+// failed: the message did not go through; it is sent again as it was, but
+// its media items: live frames go once.
 func (r *runner) failed(items []any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.inflight = items
+	r.inflight = slices.DeleteFunc(slices.Clone(items), isMedia)
 }
 
 // take reads core's items: tasks to run (each once), cancels, and how far
@@ -963,6 +988,10 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.software(ctx, t)
 	case opBattery:
 		r.battery(ctx, t, ti.Args)
+	case opAudioInputs:
+		r.audioInputs(t)
+	case opMicrophone:
+		r.microphone(ctx, t, ti.Args)
 	case opExit:
 		r.exit(t)
 	default:

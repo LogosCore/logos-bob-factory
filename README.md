@@ -29,7 +29,7 @@ this README says what BOB and its minion do.
 | Persisted sessions | Declared ([The linux-elf binary](#the-linux-elf-binary)). |
 | Failover | Declared ([Failover](#failover)). |
 | Feedback | The minion tells its operators what it would only log ([Feedback](https://logoscore.github.io/logos-docs/contracts/minion-messages/sessions/#feedback)): check-ins that failed two or more in a row (`checkin_failed`, said once one works again, with the first error), its WebSocket closing when it did not close it (`ws_closed`), a connection to its TCP listener past `max_connections` (`tcp_refused`), a persisted session core did not give back (`session_not_claimed`), and a command that crashed (`task_panic`, an error: the task fails, the minion goes on). It sends them first in its next message, at once, folds one like a queued one into its count, and keeps at most 100 unsent (past that the oldest go, and a `feedback_dropped` warning says how many). The `feedback` command (op 14) sends a warning or an error of your words. |
-| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces`, `netstat`, `routes`, `arp`, `logons` and `software` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
+| Commands | `sleep` and `exit` (required); `hello`, `ls`, `switch_connection`, `edit_connection`, `add_connection`, `remove_connection`, `volumes`, `ps`, `env`, `ifaces`, `netstat`, `routes`, `arp`, `logons`, `software` and `audio_inputs` (picked by default); `download`, `stream_download`, `upload`, `stream_upload`, `rm`, `walk`, `shell`, `screenshot`, `kill`, `battery`, `microphone`, `feedback`, `tunnel`, `reverse_tunnel`, `delegate` and `reverse_delegate` ([Commands](#commands)). Each declares the params a task of it takes, by number (`minion/ops.go`); the minion's description lists the ones its build picked. |
 | Factory commands | `build_info` and `session_info`, which BOB runs itself, never the minion, in every session of its builds ([Factory commands](#factory-commands)) |
 | Channels | `http` (numbered 1), connection schema versions 3 and 4: `reverse-call` with the parameters `method` (GET, POST, PUT; default POST) and `path_prefix` (required, no default: each connection's own; the build form's Generate makes one), and `reverse-persistent` (a WebSocket) with `path_prefix`. Version 4's `mode`: a `url-based` connection, the default, builds as a version 3 one; a `factory-based` one, whose addresses the factory is to decide, fails the build (`factory_based_http`): BOB decides none, and its minions connect to the base URL. `tcp` (2), version 1: `bind-persistent` (the minion listens and the channel dials it), `reverse-persistent` and `reverse-call`, with the channel's own fields |
 | Crypto | `aes-256-cbc-hmac-sha256` (AES-256-CBC with HMAC-SHA256); the keys core generates go into the artifact |
@@ -72,7 +72,9 @@ this README says what BOB and its minion do.
 | 31 | `arp` | result `table` | |
 | 32 | `logons` | result `table` | |
 | 33 | `software` | result `table` | |
-| 34 | `battery` | result `event_sequence` | `step` 1 (10), `interval` 2 (5s), `for` 3 (0s: until cancelled) |
+| 34 | `battery` | result `event_sequence` | `step` 1 (10), `interval` 2 (5s), `for` 3 (0s: until stopped) |
+| 35 | `microphone` | result `media_stream` | `rate` 1 (16000), `channels` 2 (1), `device` 3, `for` 4 (0s: until stopped) |
+| 36 | `audio_inputs` | result `table` | |
 
 Op 16 (a port forward's, before the fronts were core's) is never used
 again. `switch` (op 12) is `switch_connection` as it was named before:
@@ -121,7 +123,7 @@ Actions](https://logoscore.github.io/logos-docs/contracts/task-results-and-actio
 
 ### Tables
 
-Seven commands answer with a `table`: their columns on the first part, then
+Eight commands answer with a `table`: their columns on the first part, then
 their rows, in parts of half a message each (a text cell cut to half a
 part); core searches, sorts and pages them, and offers them as CSV.
 
@@ -169,13 +171,26 @@ part); core searches, sorts and pages them, and offers them as CSV.
   (arch `64-bit` and `32-bit`), and the minion's user's (`user`), as Apps
   & features lists them: not system components, updates, or parts of
   another program.
+- **`audio_inputs`** lists the inputs [`microphone`](#microphone) may
+  record, in the host's order: input (what its `device` takes), name,
+  kind, default, state, muted, port, bus, channels and rate. On Linux the
+  sound server's sources, as the minion's user (as `microphone` reads
+  them): the input is a source's description, the name its own
+  (`alsa_input.…`); the kind `capture`, or `monitor` for a sink's monitor
+  (the sound the host plays); the default the server's; the state
+  `running` (something records it), `idle` or `suspended`; the port the
+  active one, `(unplugged)` when its jack is empty; the bus
+  `device.bus`'s (`usb`, `pci`, `bluetooth`); channels and rate its sample
+  spec. On Windows waveIn's devices: the input their name (cut to 31
+  characters), the default the wave mapper's pick, channels what the
+  device offers; the rest empty.
 
 ### Battery
 
 **`battery`** watches the host's battery and answers with an
-`event_sequence`: it runs until it is cancelled (or for `for`), reading the
+`event_sequence`: it runs until it is stopped (or for `for`), reading the
 battery every `interval` (1s at least), and holds a place in the minion's
-max tasks meanwhile. Its first part names the title (`Battery`) and two
+max tasks meanwhile. Stopped or out of time, it ends ok, as a tunnel does. Its first part names the title (`Battery`) and two
 event types:
 
 - `battery_level`: `level` (an int, `%`) and `charging` (a bool), at the
@@ -196,6 +211,41 @@ by the batteries' status. On Windows from `GetSystemPowerStatus`. A host
 with no battery (a server, most VMs) fails the task at once: `no battery
 on this host`; a reading that fails meanwhile is said once in the output,
 and the monitor goes on.
+
+### Microphone
+
+**`microphone`** streams what the host's microphone hears and answers with
+a `media_stream`: one audio track (`pcm_s16le`, at `rate` Hz, mono or
+stereo), labelled with the input's name, a frame each 50 ms, until it is
+stopped (or for `for`). Core plays it in the task's Live tab, records it,
+and stops it when no one has watched for `stop_idle` (core's own param, as
+`cap`). It holds a place in the minion's max tasks meanwhile. Stopped or
+out of time, it ends ok, as a tunnel does; a microphone that goes away
+ends it failed.
+
+- **Linux**: the sound server of the minion's user, PulseAudio or
+  PipeWire's (pipewire-pulse), over its native protocol in plain Go
+  (`$PULSE_SERVER`, else `$XDG_RUNTIME_DIR/pulse/native`, else the
+  system-wide socket; the cookie from `$PULSE_COOKIE` or
+  `~/.config/pulse/cookie`). The server converts to the rate asked. A
+  minion run as a service's user usually has no sound server: the task
+  fails saying so. A sink's monitor ("Monitor of ...") is an input too:
+  the sound the host plays.
+- **Windows**: waveIn (winmm), the default input through the wave mapper,
+  which converts to the rate asked.
+- **`device`**: a part of an input's name (or, on Linux, its description),
+  any case. One input must match it (or match it whole), else the task
+  fails naming the host's inputs. Empty: the host's default input.
+  [`audio_inputs`](#tables) lists them.
+
+A frame's time is the samples' own count (a gap of more than a second, the
+host asleep or the server dropping samples, moves it on to the wall's).
+Frames go as `media` items, apart from the result parts, once the task's
+first part (the track) is delivered: over a kept connection in side
+messages, as a tunnel's items; through calls, a message as soon as one
+waits. They wait 10 s of the stream's time (and 4 MiB) at most: past it
+the oldest are dropped and counted in the next frame's `dropped`. A message
+that fails goes again without them: live frames go once.
 
 ### Processes
 
