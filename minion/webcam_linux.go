@@ -122,7 +122,26 @@ var (
 	vidiocStreamon = ioc(1, 18, unsafe.Sizeof(int32(0)))
 	vidiocStreamof = ioc(1, 19, unsafe.Sizeof(int32(0)))
 	vidiocSParm    = ioc(3, 22, unsafe.Sizeof(v4l2Streamparm{}))
+	vidiocEnumSize = ioc(3, 74, unsafe.Sizeof(v4l2Frmsizeenum{}))
+	vidiocEnumIval = ioc(3, 75, unsafe.Sizeof(v4l2Frmivalenum{}))
 )
+
+// v4l2Frmsizeenum: a size a format gives (type 1, discrete: width,
+// height; 2 or 3, continuous or stepwise: min width, max width, step, min
+// height, max height, step).
+type v4l2Frmsizeenum struct {
+	Index, PixelFormat, Type uint32
+	U                        [6]uint32
+	Reserved                 [2]uint32
+}
+
+// v4l2Frmivalenum: an interval a format gives at a size (type 1,
+// discrete: numerator, denominator; else the shortest first).
+type v4l2Frmivalenum struct {
+	Index, PixelFormat, Width, Height, Type uint32
+	U                                       [6]uint32
+	Reserved                                [2]uint32
+}
 
 func v4lIoctl(fd int, req uintptr, arg unsafe.Pointer) error {
 	for {
@@ -362,4 +381,69 @@ func (c *v4l2Cam) release() {
 	c.bufs = nil
 	_ = syscall.Close(c.fd)
 	c.fd = -1
+}
+
+// hostVideoInputs are the host's cameras: each one's formats, sizes and
+// fastest rate, as Video4Linux says them (the camera not started).
+func hostVideoInputs() ([]videoInput, error) {
+	cams, denied := v4l2Cameras()
+	if len(cams) == 0 && len(denied) > 0 {
+		return nil, fmt.Errorf("the minion's user may not open the host's cameras (%s): it is not in the video group", strings.Join(denied, ", "))
+	}
+	out := make([]videoInput, 0, len(cams))
+	for i, c := range cams {
+		in := videoInput{name: c.name, path: c.path, isDefault: i == 0}
+		if fd, err := syscall.Open(c.path, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0); err == nil {
+			describeV4L2(fd, &in)
+			_ = syscall.Close(fd)
+		}
+		out = append(out, in)
+	}
+	return out, nil
+}
+
+// describeV4L2 reads an open camera's bus, formats, sizes and fastest rate.
+func describeV4L2(fd int, in *videoInput) {
+	var c v4l2Capability
+	if v4lIoctl(fd, vidiocQuerycap, unsafe.Pointer(&c)) == nil {
+		in.bus = v4lString(c.BusInfo[:])
+	}
+	for i := uint32(0); ; i++ {
+		d := v4l2Fmtdesc{Index: i, Type: v4l2BufTypeCapture}
+		if v4lIoctl(fd, vidiocEnumFmt, unsafe.Pointer(&d)) != nil {
+			break
+		}
+		in.formats = append(in.formats, fourccText(d.PixelFormat))
+		for j := uint32(0); ; j++ {
+			sz := v4l2Frmsizeenum{Index: j, PixelFormat: d.PixelFormat}
+			if v4lIoctl(fd, vidiocEnumSize, unsafe.Pointer(&sz)) != nil {
+				break
+			}
+			if sz.Type != 1 {
+				// Continuous or stepwise: its least and its greatest.
+				in.stepwise = true
+				in.sizes = append(in.sizes, [2]int{int(sz.U[0]), int(sz.U[3])}, [2]int{int(sz.U[1]), int(sz.U[4])})
+				break
+			}
+			w, h := sz.U[0], sz.U[1]
+			in.sizes = append(in.sizes, [2]int{int(w), int(h)})
+			for k := uint32(0); ; k++ {
+				iv := v4l2Frmivalenum{Index: k, PixelFormat: d.PixelFormat, Width: w, Height: h}
+				if v4lIoctl(fd, vidiocEnumIval, unsafe.Pointer(&iv)) != nil {
+					break
+				}
+				if iv.U[0] != 0 {
+					in.fps = max(in.fps, float64(iv.U[1])/float64(iv.U[0]))
+				}
+				if iv.Type != 1 {
+					break
+				}
+			}
+		}
+	}
+}
+
+// fourccText is a pixel format's four characters, trailing spaces cut.
+func fourccText(f uint32) string {
+	return strings.TrimSpace(string([]byte{byte(f), byte(f >> 8), byte(f >> 16), byte(f >> 24)}))
 }

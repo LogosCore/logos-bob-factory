@@ -437,3 +437,84 @@ func (c *mfCam) release() {
 		c.source = 0
 	}
 }
+
+// hostVideoInputs are the host's cameras: each one's formats, sizes and
+// fastest rate, as Media Foundation says them (each one's source made to
+// ask it, and shut down again, the camera not started).
+func hostVideoInputs() ([]videoInput, error) {
+	if err := mfStart(); err != nil {
+		return nil, err
+	}
+	devs, names, err := mfCameras()
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		for _, d := range devs {
+			comRel(d)
+		}
+	}()
+	out := make([]videoInput, 0, len(devs))
+	for i, d := range devs {
+		in := videoInput{name: names[i], isDefault: i == 0}
+		describeMF(d, &in)
+		out = append(out, in)
+	}
+	return out, nil
+}
+
+// describeMF reads a camera's native formats: their names, sizes and rates.
+func describeMF(dev uintptr, in *videoInput) {
+	var source uintptr
+	if hr := comCall(dev, activateActivate, uintptr(unsafe.Pointer(iidIMFMediaSource)), uintptr(unsafe.Pointer(&source))); mfFailed(hr) {
+		return
+	}
+	defer func() {
+		comCall(source, sourceShutdown)
+		comRel(source)
+	}()
+	var reader uintptr
+	if hr, _, _ := procMFCreateSourceReaderFromMediaSource.Call(source, 0, uintptr(unsafe.Pointer(&reader))); mfFailed(hr) {
+		return
+	}
+	defer comRel(reader)
+	for i := uintptr(0); ; i++ {
+		var mt uintptr
+		if hr := comCall(reader, readerGetNativeType, mfFirstVideoStream, i, uintptr(unsafe.Pointer(&mt))); mfFailed(hr) {
+			break
+		}
+		var sub comGUID
+		var size, rate uint64
+		comCall(mt, attrGetGUID, uintptr(unsafe.Pointer(mfMtSubtype)), uintptr(unsafe.Pointer(&sub)))
+		comCall(mt, attrGetUINT64, uintptr(unsafe.Pointer(mfMtFrameSize)), uintptr(unsafe.Pointer(&size)))
+		comCall(mt, attrGetUINT64, uintptr(unsafe.Pointer(mfMtFrameRate)), uintptr(unsafe.Pointer(&rate)))
+		comRel(mt)
+		in.formats = append(in.formats, mfFormatName(sub))
+		if size != 0 {
+			in.sizes = append(in.sizes, [2]int{int(size >> 32), int(uint32(size))})
+		}
+		if den := uint32(rate); den != 0 {
+			in.fps = max(in.fps, float64(rate>>32)/float64(den))
+		}
+	}
+}
+
+// mfFormatName is a video format's name: its FOURCC where it is one (MJPG,
+// YUY2, NV12), the RGB ones by name, else its GUID's first part.
+func mfFormatName(g comGUID) string {
+	switch g.Data1 {
+	case 0x16:
+		return "RGB32"
+	case 0x14:
+		return "RGB24"
+	case 0x15:
+		return "ARGB32"
+	}
+	b := []byte{byte(g.Data1), byte(g.Data1 >> 8), byte(g.Data1 >> 16), byte(g.Data1 >> 24)}
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return fmt.Sprintf("%08x", g.Data1)
+		}
+	}
+	return strings.TrimSpace(string(b))
+}

@@ -70,6 +70,9 @@ const (
 	opAudioInputs = 36
 	// opWebcam streams what the host's camera sees (webcam.go).
 	opWebcam = 37
+	// opVideoInputs lists the cameras opWebcam may stream, a table
+	// (video_inputs.go).
+	opVideoInputs = 38
 )
 
 // Params, by command.

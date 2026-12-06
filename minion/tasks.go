@@ -990,6 +990,8 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.battery(ctx, t, ti.Args)
 	case opAudioInputs:
 		r.audioInputs(t)
+	case opVideoInputs:
+		r.videoInputs(t)
 	case opWebcam:
 		r.webcam(ctx, t, ti.Args)
 	case opMicrophone:

@@ -383,6 +383,11 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
+			ID: "video_inputs", Op: 38, Label: "List cameras", Default: true,
+			Description: "Lists the cameras Watch the webcam may stream: each one's name (what its Camera param takes), its device path (Linux), the formats it gives (MJPG, YUYV, NV12...), its pictures' sizes, its fastest rate, its bus (Linux), and the one taken when Camera is left out: a table. Linux: Video4Linux's capture devices; Windows: Media Foundation's, their formats read without starting them.",
+			Result:      protocol.ResultTable,
+		},
+		{
 			ID: "webcam", Op: 37, Label: "Watch the webcam",
 			Description: "Streams what the host's camera sees, live, until stopped: one video track of JPEG pictures (mjpeg: the camera's own where it gives them, else made by the minion), at the size nearest the one asked and the rate asked, played in the task's Live tab and recorded (a video, H.264). Linux: Video4Linux (/dev/video*, the minion's user in the video group); Windows: Media Foundation. Pictures the link does not carry wait 10 s at most, the oldest dropped and counted. It holds a place in the minion's max tasks while it runs.",
 			Result:      protocol.ResultMediaStream,
@@ -396,7 +401,7 @@ var buildSchema = protocol.BuildSchema{
 						{Value: "10", Label: "10"}, {Value: "15", Label: "15"}, {Value: "30", Label: "30"}},
 					Description: "At most: a camera in the dark gives fewer."},
 				{Key: "device", Num: 3, Type: protocol.FieldString, Label: "Camera", MaxLength: 255, Order: 3,
-					Description: "A part of the camera's name, any case (or, on Linux, its /dev/video path): one camera must match it, else the task fails naming the host's cameras. Empty: the first."},
+					Description: "A part of the camera's name, any case (or, on Linux, its /dev/video path): one camera must match it, else the task fails naming the host's cameras. List cameras shows them. Empty: the first."},
 				{Key: "quality", Num: 4, Type: protocol.FieldInt, Label: "JPEG quality", Default: 75, Min: 10, Max: 95, Order: 4, Advanced: true,
 					Description: "Of the pictures the minion makes (a camera with no JPEG of its own): 10 to 95."},
 				{Key: "for", Num: 5, Type: protocol.FieldDuration, Label: "For", Default: "0s", Order: 5,
