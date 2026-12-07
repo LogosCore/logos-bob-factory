@@ -855,6 +855,7 @@ counters, the last failure and `draining`), BOB declares:
 | Env | Default | |
 |---|---|---|
 | `FACTORY_ID` | `bob-local` | Instance id, unique per running process |
+| `FACTORY_DEV` | `false` | `true` registers a development instance: core gives it only the builds pinned to it (the build form's Instance), never an Auto one, and runs on it only those builds' factory and composite commands |
 | `LOGOS_CORE_BASE_URL` | `http://localhost:8002` | Core's address (its front, wherever BOB runs): builds fetch their files from it and upload the binary to it. Over HTTPS to a self-signed core, `LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256` or `LOGOS_CORE_TLS_INSECURE` ([How modules reach core](https://logoscore.github.io/logos-docs/core-infrastructure/#how-modules-reach-core)) |
 | `RABBITMQ_HOST` / `_PORT` / `_USER` / `_VHOST` | `localhost` / `5672` / `logos` / `/` | Core's broker (logos-core's dev stack, from the host) |
 | `RABBITMQ_PASSWORD` | none: required | Its password, logos-core's `RABBITMQ_DEFAULT_PASS` |

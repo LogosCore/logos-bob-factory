@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/logoscore/logos-golang-factory-core/pkg/factory"
@@ -82,7 +83,10 @@ func main() {
 			Management: mgmtSrv,
 			Logs:       logs,
 		},
-		Build:               &schema,
+		Build: &schema,
+		// A development instance: core builds on it only the builds pinned
+		// to it (FACTORY_DEV=true).
+		Dev:                 envBool("FACTORY_DEV"),
 		Builder:             b,
 		MaxConcurrentBuilds: 4,
 		// The code of the schema's factory commands (build_info.go), which
@@ -123,6 +127,20 @@ func amqpURL() (string, error) {
 		Path: "/" + env("RABBITMQ_VHOST", "/"),
 	}
 	return u.String(), nil
+}
+
+// envBool reads a true/false setting: unset is false; one that does not
+// read stops BOB rather than guess.
+func envBool(key string) bool {
+	v := os.Getenv(key)
+	if v == "" {
+		return false
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		fatal("config", "err", fmt.Errorf("%s: %q is not true or false", key, v))
+	}
+	return b
 }
 
 func env(key, def string) string {

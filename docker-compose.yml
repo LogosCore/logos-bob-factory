@@ -14,6 +14,8 @@ services:
     restart: unless-stopped
     environment:
       FACTORY_ID: ${FACTORY_ID:-bob-local}
+      # true: a development instance, which builds only what is pinned to it.
+      FACTORY_DEV: ${FACTORY_DEV:-false}
       # Core's address: builds fetch their files from it and upload the
       # artifact to it.
       LOGOS_CORE_BASE_URL: ${LOGOS_CORE_BASE_URL:-http://logos-core-dev:8002}
