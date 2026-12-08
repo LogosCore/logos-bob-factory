@@ -19,8 +19,9 @@ import (
 // the one asked; its own Motion-JPEG at the size nearest the one asked
 // where it gives it (taken as they are, their Huffman tables added), else
 // YUY2 at that size (the reader converting what the camera gives), made
-// JPEGs here. ReadSample waits for each picture; Close shuts the source
-// down, which ends a ReadSample waiting.
+// JPEGs here. ReadSample waits for each picture; Close flushes the reader,
+// which ends a ReadSample waiting (shutting the source down alone does not:
+// on Windows 11 it waited on), then shuts the source down.
 
 var (
 	ole32                                   = syscall.NewLazyDLL("ole32.dll")
@@ -78,6 +79,7 @@ var (
 const (
 	mfVersion            = 0x00020070
 	mfFirstVideoStream   = 0xFFFFFFFC
+	mfAllStreams         = 0xFFFFFFFE
 	mfReaderEndOfStream  = 0x2
 	mfReaderError        = 0x1
 	coinitMultithreaded  = 0x0
@@ -94,6 +96,7 @@ const (
 	readerGetCurrentType = 6
 	readerSetCurrentType = 7
 	readerReadSample     = 9
+	readerFlush          = 10
 	sampleToContiguous   = 41
 	bufferLock           = 3
 	bufferUnlock         = 4
@@ -243,7 +246,8 @@ func openHostCam(device string, w, h, fps, quality int) (camSource, error) {
 }
 
 // mfCam is an open camera. A Frame holds mu while it runs; Close says
-// closed, shuts its source down (a Frame waiting returns), and releases it.
+// closed, flushes its reader (a Frame waiting returns), shuts its source
+// down, and releases it.
 type mfCam struct {
 	mu      sync.Mutex
 	name    string
@@ -418,6 +422,11 @@ func sampleBytes(sample uintptr) ([]byte, error) {
 func (c *mfCam) Close() error {
 	if c.closed.Swap(true) {
 		return nil
+	}
+	// The reader and source go only under mu: while a Frame waits, they are
+	// there.
+	if c.reader != 0 {
+		comCall(c.reader, readerFlush, mfAllStreams)
 	}
 	if c.source != 0 {
 		comCall(c.source, sourceShutdown)

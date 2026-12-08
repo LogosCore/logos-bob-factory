@@ -45,6 +45,11 @@ type camSource interface {
 	Size() (int, int)
 }
 
+// camStopWait is how long a stopped webcam task waits for its camera's
+// last read: one that never returns (a driver that does not end it) leaves
+// it behind, and the task ends all the same.
+var camStopWait = 5 * time.Second
+
 // openCam opens the host's camera (webcam_*.go): device, a part of a
 // camera's name (or, on Linux, its /dev path; none: the first), its
 // pictures' size and rate as near as it gives, quality JPEG's for those
@@ -167,7 +172,11 @@ func (r *runner) webcam(ctx context.Context, t *task, args protocol.Args) {
 	if err := src.Close(); err != nil {
 		log.Printf("task %x: webcam: close: %v", t.id[:4], err)
 	}
-	<-read
+	select {
+	case <-read:
+	case <-time.After(camStopWait):
+		log.Printf("task %x: webcam: the camera's read did not end in %s: left behind", t.id[:4], camStopWait)
+	}
 	r.end(t, ok, nil, why)
 }
 

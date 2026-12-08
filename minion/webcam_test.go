@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -126,6 +127,37 @@ func TestWebcamOp(t *testing.T) {
 	}
 	if !cam.closed {
 		t.Fatal("the camera is open")
+	}
+}
+
+// stuckCam is a camera whose read never returns once it gave one picture,
+// closed or not: a driver that does not end it.
+type stuckCam struct{ once atomic.Bool }
+
+func (c *stuckCam) Frame() ([]byte, error) {
+	if c.once.Swap(true) {
+		select {}
+	}
+	return []byte{1}, nil
+}
+func (c *stuckCam) Close() error     { return nil }
+func (c *stuckCam) Name() string     { return "Stuck camera" }
+func (c *stuckCam) Size() (int, int) { return 320, 240 }
+
+// A stopped task ends though its camera's read never does.
+func TestWebcamStuckRead(t *testing.T) {
+	was := camStopWait
+	camStopWait = 50 * time.Millisecond
+	t.Cleanup(func() { camStopWait = was })
+	withCam(t, func(string, int, int, int, int) (camSource, error) { return &stuckCam{}, nil })
+	r := newRunner(description{Ops: []uint64{opWebcam}}, &schedule{interval: time.Second})
+	r.start(protocol.TaskItem{T: protocol.ItemTask, Task: []byte("0123456789abcdef"), Cmd: opWebcam})
+	time.Sleep(50 * time.Millisecond)
+	r.mu.Lock()
+	r.tasks[0].cancel()
+	r.mu.Unlock()
+	if task := waitEnd(t, r, 2*time.Second); !task.ok || task.err != "" {
+		t.Fatalf("stopped: ok %v, %q", task.ok, task.err)
 	}
 }
 
