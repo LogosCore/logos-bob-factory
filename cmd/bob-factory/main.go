@@ -6,12 +6,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"log/slog"
-	"net"
-	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -62,7 +59,7 @@ func main() {
 	if err != nil {
 		fatal("management", "err", err)
 	}
-	broker, err := amqpURL()
+	broker, err := module.BrokerURL(nil)
 	if err != nil {
 		fatal("config", "err", err)
 	}
@@ -108,25 +105,6 @@ func main() {
 func fatal(msg string, args ...any) {
 	slog.Error(msg, args...)
 	os.Exit(1)
-}
-
-// amqpURL is core's broker's: its user is logos-core's
-// RABBITMQ_DEFAULT_USER; its password (RABBITMQ_DEFAULT_PASS) has no
-// default that could fit.
-func amqpURL() (string, error) {
-	password := os.Getenv("RABBITMQ_PASSWORD")
-	if password == "" {
-		return "", errors.New("RABBITMQ_PASSWORD is required: core's broker password (logos-core's RABBITMQ_DEFAULT_PASS)")
-	}
-	u := url.URL{
-		Scheme: "amqp",
-		User:   url.UserPassword(env("RABBITMQ_USER", "logos"), password),
-		Host:   net.JoinHostPort(env("RABBITMQ_HOST", "localhost"), env("RABBITMQ_PORT", "5672")),
-		// amqp091 takes the vhost from the path minus its leading "/", so the
-		// default "/" vhost becomes the path "//".
-		Path: "/" + env("RABBITMQ_VHOST", "/"),
-	}
-	return u.String(), nil
 }
 
 // envBool reads a true/false setting: unset is false; one that does not

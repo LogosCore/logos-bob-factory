@@ -859,6 +859,7 @@ counters, the last failure and `draining`), BOB declares:
 | `LOGOS_CORE_BASE_URL` | `http://localhost:8002` | Core's address (its front, wherever BOB runs): builds fetch their files from it and upload the binary to it. Over HTTPS to a self-signed core, `LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256` or `LOGOS_CORE_TLS_INSECURE` ([How modules reach core](https://logoscore.github.io/logos-docs/core-infrastructure/#how-modules-reach-core)) |
 | `RABBITMQ_HOST` / `_PORT` / `_USER` / `_VHOST` | `localhost` / `5672` / `logos` / `/` | Core's broker (logos-core's dev stack, from the host) |
 | `RABBITMQ_PASSWORD` | none: required | Its password, logos-core's `RABBITMQ_DEFAULT_PASS` |
+| `RABBITMQ_TLS` | `false` | `true`: AMQP over TLS (port 5671 by default) to core's front from another host, trusting its certificate as `LOGOS_CORE_*` say |
 | `LOG_FORMAT` | `json` | `json` or `text`, on stderr |
 | `MINION_SRC` | `/app/minion` | The minion module compiled for `linux-elf` builds; `./minion` when running from the repository |
 | `GOPROXY` | `https://proxy.golang.org,direct` | Where a module the image's cache lacks comes from: a mirror (Nexus, Artifactory, Athens) on a network without the internet |

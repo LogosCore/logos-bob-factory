@@ -19,11 +19,16 @@ services:
       # Core's address: builds fetch their files from it and upload the
       # artifact to it.
       LOGOS_CORE_BASE_URL: ${LOGOS_CORE_BASE_URL:-http://logos-core-dev:8002}
+      # Core's certificate, for HTTPS and AMQP over TLS to its front (pinned,
+      # or not checked); a CA file is mounted and named in LOGOS_CORE_CA_FILE.
+      LOGOS_CORE_CERT_SHA256: ${LOGOS_CORE_CERT_SHA256:-}
+      LOGOS_CORE_TLS_INSECURE: ${LOGOS_CORE_TLS_INSECURE:-}
       RABBITMQ_HOST: ${RABBITMQ_HOST:-logos-rabbitmq}
-      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-}
       RABBITMQ_USER: ${RABBITMQ_USER:-logos}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_TLS: ${RABBITMQ_TLS:-false}
       LOG_FORMAT: ${LOG_FORMAT:-json}
       # Where the minion's modules come from when the image lacks one: the
       # Go default (proxy.golang.org) unless set, a mirror where there is no
