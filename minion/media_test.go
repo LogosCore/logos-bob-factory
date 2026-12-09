@@ -8,10 +8,12 @@ import (
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
+// frames are the frames items carry, one each: a track's further frames
+// beside its item's own (More) too.
 func frames(items []any) []protocol.MediaItem {
 	var out []protocol.MediaItem
 	for _, it := range items {
-		out = append(out, it.(protocol.MediaItem))
+		out = append(out, it.(protocol.MediaItem).Frames()...)
 	}
 	return out
 }
@@ -36,21 +38,23 @@ func TestMediaQueue(t *testing.T) {
 	}
 	q.put(a, 1, 50, true, make([]byte, 100))
 	q.put(a, 1, 100, true, make([]byte, 100))
+	// The track's second frame goes in its first's item (More), a few bytes
+	// rather than an item's; the third has no room left.
 	items, used := q.items(2*(100+mediaItemSize), 1<<20, 100)
-	if got := frames(items); len(got) != 2 || got[0].TS != 0 || got[1].TS != 50 || used != 2*(100+mediaItemSize) ||
-		got[0].T != protocol.ItemMedia {
-		t.Fatalf("within the room: %+v", got)
+	if got := frames(items); len(items) != 1 || len(got) != 2 || got[0].TS != 0 || got[1].TS != 50 ||
+		used != 100+mediaItemSize+100+mediaFrameSize || got[0].T != protocol.ItemMedia {
+		t.Fatalf("within the room: %d items, %+v", len(items), got)
 	}
 	// One over 4 MiB goes in none: dropped, counted in the next item to go.
 	q.put(a, 1, 150, true, make([]byte, protocol.MaxMediaPayload+1))
 	q.put(a, 1, 200, true, make([]byte, 100))
 	items, _ = q.items(1<<20, 1<<20, 1)
-	if got := frames(items); len(got) != 1 || got[0].TS != 100 || got[0].Dropped != 1 {
+	if got := frames(items); len(items) != 1 || len(got) != 2 || got[0].TS != 100 || got[0].Dropped != 1 ||
+		got[1].TS != 200 || got[1].Dropped != 0 || len(got[1].Payload) != 100 {
 		t.Fatalf("most 1: %+v", got)
 	}
-	items, _ = q.items(1<<20, 1<<20, 100)
-	if got := frames(items); len(got) != 1 || got[0].TS != 200 || got[0].Dropped != 0 || len(got[0].Payload) != 100 {
-		t.Fatalf("after the drop: %+v", got)
+	if items, _ = q.items(1<<20, 1<<20, 100); len(items) != 0 {
+		t.Fatalf("after the drop: %+v", frames(items))
 	}
 	// The other task's frame waits; forgotten, it is gone.
 	q.forget(b)
@@ -211,5 +215,45 @@ func TestMediaQueueCountsAlone(t *testing.T) {
 	items, _ = q.items(1<<20, 1<<20, 100)
 	if got = frames(items); len(got) != 1 || got[0].Dropped != 1 || len(got[0].Payload) != 1 {
 		t.Fatalf("with a frame: %+v", got)
+	}
+}
+
+// A track's small frames go in one item (its first's, the rest in More), a
+// few bytes each rather than an item's; another track's in its own; a
+// frame older than the one before starts an item of its own.
+func TestMediaQueueFramesInOneItem(t *testing.T) {
+	q := newMediaQueue(func() {})
+	a := []byte("aaaaaaaaaaaaaaaa")
+	q.opened(a)
+	for i := range 50 {
+		q.put(a, 1, uint64(i*20), true, make([]byte, 80)) // 20 ms of opus each
+	}
+	q.put(a, 2, 0, true, make([]byte, 5000)) // a video frame
+	q.put(a, 1, 500, true, make([]byte, 80)) // late: before the last's 980
+	items, used := q.items(1<<20, 1<<20, 100)
+	got := frames(items)
+	if len(items) != 3 || len(got) != 52 {
+		t.Fatalf("%d items, %d frames", len(items), len(got))
+	}
+	audio := items[0].(protocol.MediaItem)
+	if audio.Track != 1 || len(audio.More) != 49 || audio.More[0].Delta != 20 || got[49].TS != 980 {
+		t.Fatalf("the audio item: track %d, %d more", audio.Track, len(audio.More))
+	}
+	if items[1].(protocol.MediaItem).Track != 2 || items[2].(protocol.MediaItem).TS != 500 {
+		t.Fatalf("the video and the late frame: %+v %+v", items[1].(protocol.MediaItem).Track, items[2].(protocol.MediaItem).TS)
+	}
+	if want := 51*80 + 5000 + 3*mediaItemSize + 49*mediaFrameSize; used != want {
+		t.Fatalf("used %d, want %d", used, want)
+	}
+	// What it costs on the wire: 50 audio frames in one item, against an
+	// item each.
+	one, _ := protocol.MarshalCBOR(audio)
+	alone := 0
+	for _, f := range audio.Frames() {
+		b, _ := protocol.MarshalCBOR(f)
+		alone += len(b)
+	}
+	if len(one) >= alone-50*20 {
+		t.Fatalf("50 frames: %d bytes in one item, %d alone", len(one), alone)
 	}
 }

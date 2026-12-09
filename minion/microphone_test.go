@@ -57,7 +57,9 @@ func mediaOf(items []any) (parts []protocol.ResultItem, media []protocol.MediaIt
 		case protocol.ResultItem:
 			parts = append(parts, v)
 		case protocol.MediaItem:
-			media = append(media, v)
+			// Its frames, one each: a track's further frames beside its
+			// item's own too.
+			media = append(media, v.Frames()...)
 		}
 	}
 	return parts, media

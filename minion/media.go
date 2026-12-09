@@ -40,6 +40,10 @@ const (
 	// mediaItemSize is what a media item takes besides its payload (a
 	// part's offset and size too).
 	mediaItemSize = 64
+	// mediaFrameSize is what a further frame takes in its track's item
+	// (protocol.MediaItem.More) besides its payload: a few bytes rather
+	// than an item's.
+	mediaFrameSize = 16
 	// mediaMinPart is the least a part carries, where a message has the
 	// room (a connection that carries less: a quarter of its message):
 	// below it, a frame waits for a message with more room.
@@ -247,11 +251,30 @@ func (q *mediaQueue) items(room, full, most int) ([]any, int) {
 	// wait; carried: a track an item carried (its count with it).
 	blocked := map[mediaKey]bool{}
 	carried := map[mediaKey]bool{}
+	// whole: each track's item of a frame whole in out (its place), and
+	// its last frame's time: the track's next frames whole go in its More,
+	// a few bytes each rather than an item (audio's small frames).
+	whole := map[mediaKey]int{}
+	lastTS := map[mediaKey]uint64{}
 	kept := q.frames[:0]
 	for _, f := range q.frames {
 		k := mediaKey{string(f.Task), f.Track}
 		left := len(f.Payload) - f.sent
-		if !q.open[k.task] || blocked[k] || len(out) >= most {
+		if !q.open[k.task] || blocked[k] {
+			kept = append(kept, f)
+			continue
+		}
+		if j, ok := whole[k]; ok && f.sent == 0 && f.TS >= lastTS[k] && used+left+mediaFrameSize <= room {
+			if prev := out[j].(protocol.MediaItem); len(prev.More)+1 < protocol.MaxMediaFrames {
+				// Whole, beside the track's frame before in its item: no item
+				// more.
+				prev.More = append(prev.More, protocol.MediaFrame{Delta: f.TS - lastTS[k], Key: f.Key, Payload: f.Payload})
+				out[j], lastTS[k] = prev, f.TS
+				used += left + mediaFrameSize
+				continue
+			}
+		}
+		if len(out) >= most {
 			kept = append(kept, f)
 			continue
 		}
@@ -261,6 +284,7 @@ func (q *mediaQueue) items(room, full, most int) ([]any, int) {
 			it.Dropped = q.dropped[k]
 			delete(q.dropped, k)
 			out = append(out, it)
+			whole[k], lastTS[k] = len(out)-1, f.TS
 			used += left + mediaItemSize
 			carried[k] = true
 			continue
@@ -280,6 +304,8 @@ func (q *mediaQueue) items(room, full, most int) ([]any, int) {
 		out = append(out, it)
 		used += n + mediaItemSize
 		carried[k] = true
+		// The track's frames after a part go in items of their own.
+		delete(whole, k)
 		f.sent += n
 		if f.sent < len(f.Payload) {
 			blocked[k] = true

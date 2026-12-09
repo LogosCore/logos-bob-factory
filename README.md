@@ -254,7 +254,8 @@ host asleep or the server dropping samples, moves it on to the wall's).
 Frames go as `media` items, apart from the result parts, once the task's
 first part (the track) is delivered: over a kept connection in side
 messages, as a tunnel's items; through calls, a message as soon as one
-waits. They wait 10 s of the stream's time (and 4 MiB) at most: past it
+waits. A track's frames that go whole in one message share one item (the
+rest in its `more`, a few bytes each). They wait 10 s of the stream's time (and 4 MiB) at most: past it
 the oldest are dropped and counted in the next frame's `dropped`. A message
 that fails goes again without them: live frames go once.
 
