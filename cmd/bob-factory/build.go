@@ -158,7 +158,11 @@ var buildSchema = protocol.BuildSchema{
 			ID: "stream_download", Op: 6, Label: "Stream a file",
 			Description: "Streams a file of any size from the minion's host to whoever downloads it; core keeps none of it.",
 			Result:      protocol.ResultFileStream, Action: protocol.ActionStreamFile,
-			Params: []protocol.FieldSpec{{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Required: true}},
+			Params: []protocol.FieldSpec{
+				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Required: true, Order: 1},
+				{Key: protocol.ParamMaxRate, Num: 2, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 2,
+					Description: "The most the file moves, bytes a second; 0 for no cap."},
+			},
 		},
 		{
 			ID: "upload", Op: 7, Label: "Upload a file",
@@ -185,6 +189,8 @@ var buildSchema = protocol.BuildSchema{
 					Description: "Where it goes on the host. A folder takes a picked file under its own name; with curl, name the file."},
 				{Key: "overwrite", Num: 3, Type: protocol.FieldBool, Label: "Overwrite", Default: false, Order: 3,
 					Description: "Replace a file already there."},
+				{Key: protocol.ParamMaxRate, Num: 4, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 4,
+					Description: "The most the file moves, bytes a second; 0 for no cap."},
 			},
 		},
 		{

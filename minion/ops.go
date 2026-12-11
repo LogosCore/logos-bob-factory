@@ -87,7 +87,8 @@ const (
 	downloadPath    = 1
 	downloadMaxRate = 2
 
-	streamDownloadPath = 1
+	streamDownloadPath    = 1
+	streamDownloadMaxRate = 2
 
 	uploadArgFile      = 1
 	uploadArgPath      = 2
@@ -97,6 +98,7 @@ const (
 	streamUploadStream    = 1
 	streamUploadPath      = 2
 	streamUploadOverwrite = 3
+	streamUploadMaxRate   = 4
 
 	rmPath      = 1
 	rmRecursive = 2

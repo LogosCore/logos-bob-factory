@@ -130,9 +130,9 @@ func (r *runner) download(ctx context.Context, t *task, args protocol.Args) {
 // sendFile sends a file core asked for: as a download, or as a stream
 // (stream.go), which ends with other data.
 func (r *runner) sendFile(ctx context.Context, t *task, args protocol.Args, stream bool) {
-	key := uint64(downloadPath)
+	key, rateKey := uint64(downloadPath), uint64(downloadMaxRate)
 	if stream {
-		key = streamDownloadPath
+		key, rateKey = streamDownloadPath, streamDownloadMaxRate
 	}
 	path, _ := protocol.ArgString(args, key)
 	if path == "" {
@@ -160,10 +160,8 @@ func (r *runner) sendFile(ctx context.Context, t *task, args protocol.Args, stre
 		return
 	}
 	x := newTransfer(abs, f, uint64(info.Size()), stream)
-	if !stream {
-		maxRate, _ := protocol.ArgInt(args, downloadMaxRate)
-		x.bucket = newRateBucket(maxRate, time.Now())
-	}
+	maxRate, _ := protocol.ArgInt(args, rateKey)
+	x.bucket = newRateBucket(maxRate, time.Now())
 	id := x.id
 	if failed := r.sendTransfer(ctx, t, x); failed != "" {
 		r.end(t, false, nil, failed)
