@@ -6,7 +6,7 @@ require (
 	github.com/fxamacker/cbor/v2 v2.9.6
 	github.com/logoscore/logos-golang-factory-core v0.9.1
 	github.com/logoscore/logos-golang-module-core v0.5.1
-	github.com/logoscore/logos-golang-protocol v0.79.0
+	github.com/logoscore/logos-golang-protocol v0.80.0
 )
 
 require (

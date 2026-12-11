@@ -84,13 +84,15 @@ const (
 
 	lsPath = 1
 
-	downloadPath = 1
+	downloadPath    = 1
+	downloadMaxRate = 2
 
 	streamDownloadPath = 1
 
 	uploadArgFile      = 1
 	uploadArgPath      = 2
 	uploadArgOverwrite = 3
+	uploadArgMaxRate   = 4
 
 	streamUploadStream    = 1
 	streamUploadPath      = 2

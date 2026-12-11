@@ -684,6 +684,12 @@ func (r *runner) pollEvery() (time.Duration, bool) {
 				p, ok = d, true
 			}
 		}
+		if d, wait := t.xfer.rateWait(now); wait && (!ok || d < p) {
+			p, ok = d, true
+		}
+		if d, wait := t.recv.rateWait(now); wait && (!ok || d < p) {
+			p, ok = d, true
+		}
 	}
 	r.mu.Unlock()
 	if d, due := r.tun.due(); due && (!ok || d < p) {

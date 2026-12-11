@@ -150,3 +150,88 @@ func TestDownloadNotAFile(t *testing.T) {
 		t.Fatalf("ended %+v", task)
 	}
 }
+
+// A capped transfer sizes chunks to a second's worth of max_rate (4 KiB min,
+// 512 KiB max), paces sends by the bucket, and never catches up past one chunk.
+func TestRateBucket(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	if b := newRateBucket(0, t0); b != nil {
+		t.Fatalf("0 rate should be uncapped, got %+v", b)
+	}
+	// Rate below 4 KiB/s clamps chunk size to 4 KiB.
+	small := newRateBucket(1024, t0)
+	if small.chunkLimit() != minCappedChunk {
+		t.Fatalf("small chunk limit = %d, want %d", small.chunkLimit(), minCappedChunk)
+	}
+	// Rate above MaxChunkData clamps chunk size to MaxChunkData.
+	huge := newRateBucket(10*1024*1024, t0)
+	if huge.chunkLimit() != protocol.MaxChunkData {
+		t.Fatalf("huge chunk limit = %d, want %d", huge.chunkLimit(), protocol.MaxChunkData)
+	}
+	b := newRateBucket(32*1024, t0)
+	if d := b.waitFor(32*1024, t0); d != 0 {
+		t.Fatalf("starts full: waitFor = %v", d)
+	}
+	b.take(32*1024, t0)
+	if d := b.waitFor(16*1024, t0); d != 500*time.Millisecond {
+		t.Fatalf("half chunk wait = %v, want 500ms", d)
+	}
+	// A long pause refills at most one chunk (no catching up).
+	b.refill(t0.Add(10 * time.Second))
+	if b.tokens != float64(32*1024) {
+		t.Fatalf("after pause tokens = %v, want %d", b.tokens, 32*1024)
+	}
+}
+
+// A capped download sends chunks sized to max_rate and waits for the bucket
+// between them (pollEvery reports the wait).
+func TestDownloadMaxRate(t *testing.T) {
+	const rate = 64 * 1024
+	body := make([]byte, rate+16*1024)
+	_, _ = rand.Read(body)
+	path := filepath.Join(t.TempDir(), "capped.bin")
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newRunner(description{Ops: []uint64{opDownload}}, &schedule{interval: 10 * time.Second})
+	r.start(protocol.TaskItem{
+		T:    protocol.ItemTask,
+		Task: bytes.Repeat([]byte{8}, 16),
+		Cmd:  opDownload,
+		Args: protocol.Args{downloadPath: path, downloadMaxRate: uint64(rate)},
+	})
+
+	var got []byte
+	var chunkSizes []int
+	sawWait := false
+	for len(got) < len(body) {
+		items := nextMessage(t, r)
+		r.delivered(items)
+		c, _, ok := chunkIn(items)
+		if !ok {
+			continue
+		}
+		chunkSizes = append(chunkSizes, len(c.Data))
+		got = append(got, c.Data...)
+		next := uint64(len(got))
+		r.take(coreSays(t, protocol.AckItem{T: protocol.ItemAck, Xfer: c.Xfer, Next: &next}), items)
+		if next < uint64(len(body)) {
+			if p, ok := r.pollEvery(); ok && p > 0 {
+				sawWait = true
+			}
+		}
+	}
+	if len(chunkSizes) != 2 || chunkSizes[0] != rate || chunkSizes[1] != 16*1024 {
+		t.Fatalf("chunk sizes = %v, want [%d %d]", chunkSizes, rate, 16*1024)
+	}
+	if !sawWait {
+		t.Fatal("expected pollEvery to report rate-limit wait before second chunk")
+	}
+	if !bytes.Equal(got, body) {
+		t.Fatal("downloaded bytes mismatch")
+	}
+	task := waitEnd(t, r, 2*time.Second)
+	if !task.ok {
+		t.Fatalf("ended %+v", task)
+	}
+}
