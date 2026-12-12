@@ -75,6 +75,8 @@ const (
 	opVideoInputs = 38
 	// opScreenStream streams the host's screen (screen_stream.go).
 	opScreenStream = 39
+	// opRunScript runs a preprocessed script fed on stdin (tasks.go).
+	opRunScript = 40
 )
 
 // Params, by command.
@@ -207,4 +209,12 @@ const (
 	reverseDelegateListen         = 2
 	reverseDelegateKind           = 3
 	reverseDelegateMaxConnections = 4
+)
+
+// A run_script's wire params (emitted by factory.preprocess).
+const (
+	runScriptProgram = 1
+	runScriptArgv    = 2
+	runScriptStdin   = 3
+	runScriptTimeout = 4
 )

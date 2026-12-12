@@ -531,6 +531,36 @@ var buildSchema = protocol.BuildSchema{
 					Advanced: true, Description: "Minions it carries at once (calls under way, for reverse-call): one past it is closed."},
 			},
 		},
+		{
+			ID: "run_script", Op: 40, Label: "Run a script", Default: true,
+			Description: "Runs a script (uploaded file or inline source) filelessly via stdin. Factory preprocess picks the interpreter and builds the wire invocation; postprocess normalizes output and auto-parses JSON into Data.",
+			Preprocess:  true,
+			Postprocess: true,
+			Params: []protocol.FieldSpec{
+				{Key: "script", Type: protocol.FieldFile, Label: "Script file", MaxSize: maxRunScriptBytes, Order: 1,
+					Description: "Uploaded script file to execute (give either Script file or Source)."},
+				{Key: "source", Type: protocol.FieldString, Label: "Source", MaxLength: maxRunScriptBytes, Order: 2,
+					Description: "Inline script text to execute (give either Script file or Source)."},
+				{Key: "interpreter", Type: protocol.FieldEnum, Label: "Interpreter", Default: "auto", Order: 3,
+					Options: []protocol.EnumOption{
+						{Value: "auto", Label: "Auto (shebang / extension / OS)"},
+						{Value: "sh", Label: "sh"},
+						{Value: "bash", Label: "bash"},
+						{Value: "python3", Label: "python3"},
+						{Value: "powershell", Label: "PowerShell"},
+						{Value: "cmd", Label: "cmd.exe"},
+					}},
+				{Key: "args", Type: protocol.FieldString, Label: "Arguments", MaxLength: 4096, Order: 4,
+					Description: "Optional arguments passed to the script."},
+				{Key: "timeout", Type: protocol.FieldDuration, Label: "Timeout", Default: "30s", Order: 5},
+			},
+			WireParams: []protocol.FieldSpec{
+				{Key: "program", Num: 1, Type: protocol.FieldString, Required: true},
+				{Key: "argv", Num: 2, Type: protocol.FieldStringList},
+				{Key: "stdin", Num: 3, Type: protocol.FieldString},
+				{Key: "timeout", Num: 4, Type: protocol.FieldDuration, Default: "30s"},
+			},
+		},
 	},
 	// What BOB runs itself, never a minion, in every session of its builds
 	// (factory_commands.go): no build picks one, and adding one needs no new

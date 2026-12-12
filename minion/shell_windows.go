@@ -23,12 +23,25 @@ func shellCmd(ctx context.Context, command string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, comspec)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: cmdLine(comspec, command), HideWindow: true}
 	cmd.Cancel = func() error {
-		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
-		kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		if err := kill.Run(); err != nil {
-			return cmd.Process.Kill()
-		}
-		return nil
+		return killShellTree(cmd)
 	}
 	return cmd
+}
+
+// execCmd runs program with argv with no window, its whole tree killed on a
+// cancel or timeout.
+func execCmd(ctx context.Context, program string, argv []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, program, argv...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.Cancel = func() error { return killShellTree(cmd) }
+	return cmd
+}
+
+func killShellTree(cmd *exec.Cmd) error {
+	kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
+	kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := kill.Run(); err != nil {
+		return cmd.Process.Kill()
+	}
+	return nil
 }

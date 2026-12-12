@@ -51,7 +51,7 @@ func TestOpsMatchTheMinion(t *testing.T) {
 		if c.ID == "upload" {
 			prefix = "uploadArg"
 		}
-		for _, p := range c.Params {
+		for _, p := range c.EffectiveWireParams() {
 			if protocol.IsCoreParam(c.Action, p.Key) {
 				// Core's alone (a tunnel's front and destination): no num,
 				// never sent, so the minion has no constant for it.

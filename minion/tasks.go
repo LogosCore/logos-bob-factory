@@ -950,6 +950,8 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.walk(ctx, t, ti.Args)
 	case opShell:
 		r.shell(ctx, t, ti.Args)
+	case opRunScript:
+		r.runScript(ctx, t, ti.Args)
 	case opSleep:
 		r.sleep(t, ti.Args)
 	case opSwitchConnection:
@@ -1153,10 +1155,33 @@ func (r *runner) shell(ctx context.Context, t *task, args protocol.Args) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	// The host's shell (shell_unix.go, shell_windows.go), all it starts
-	// ended on a cancel or the timeout. WaitDelay ends the task even if a
-	// child that got away still holds the output.
-	cmd := shellCmd(ctx, command)
+	r.runProcess(ctx, t, shellCmd(ctx, command), timeout)
+}
+
+// runScript executes a preprocessed script by piping stdin to program with argv.
+func (r *runner) runScript(ctx context.Context, t *task, args protocol.Args) {
+	program, _ := protocol.ArgString(args, runScriptProgram)
+	if program == "" {
+		r.end(t, false, nil, "program is required")
+		return
+	}
+	argv, _ := protocol.ArgStrings(args, runScriptArgv)
+	stdin, _ := protocol.ArgString(args, runScriptStdin)
+	timeout, ok := protocol.ArgDuration(args, runScriptTimeout)
+	if !ok || timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := execCmd(ctx, program, argv)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	r.runProcess(ctx, t, cmd, timeout)
+}
+
+func (r *runner) runProcess(ctx context.Context, t *task, cmd *exec.Cmd, timeout time.Duration) {
+	// WaitDelay ends the task even if a child that got away still holds the output.
 	cmd.WaitDelay = 2 * time.Second
 	w := taskWriter{r: r, t: t}
 	cmd.Stdout, cmd.Stderr = w, w
