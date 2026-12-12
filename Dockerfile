@@ -7,10 +7,12 @@ WORKDIR /src
 ENV GOPRIVATE=github.com/logoscore/*
 RUN apk add --no-cache git
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -ldflags "-X main.version=${VERSION}" -o /out/bob-factory ./cmd/bob-factory
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -ldflags "-X main.version=${VERSION}" -o /out/bob-factory ./cmd/bob-factory
 
 # BOB compiles its minions (linux-elf, windows-exe) at build time, so the
 # image keeps the Go toolchain and the minion's sources (/app/minion, a

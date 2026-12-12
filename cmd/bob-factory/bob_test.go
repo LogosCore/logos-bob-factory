@@ -16,6 +16,7 @@ import (
 // TestBuildDummyMinion runs BOB's builder in process, through the same checks
 // and job as under factory.Run.
 func TestBuildDummyMinion(t *testing.T) {
+	t.Parallel()
 	st := factorytest.NewStore(t)
 	badge := st.File("badge-1", "badge.png", "image/png", []byte("\x89PNG fake"))
 	req := coreRequest(t)
@@ -83,6 +84,7 @@ func logLines(lines []protocol.BuildLogLine) string {
 
 // A windows-exe build is the same minion compiled for Windows: an .exe.
 func TestBuildWindowsMinion(t *testing.T) {
+	t.Parallel()
 	st := factorytest.NewStore(t)
 	req := coreRequest(t)
 	req.Artifact = protocol.ArtifactUpload{}

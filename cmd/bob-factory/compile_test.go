@@ -46,6 +46,7 @@ func run(t *testing.T, bin []byte) []byte {
 // Each platform gets an ELF for its machine, with the config baked in as it
 // came.
 func TestCompile(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	minion := []byte{0xa1, 0x01, 0x50, 0xde, 0xad, 0xbe, 0xef}
 	for platform, machine := range map[string]elf.Machine{"linux/amd64": elf.EM_X86_64, "linux/386": elf.EM_386} {
@@ -78,6 +79,7 @@ func TestCompile(t *testing.T) {
 // windows-exe gives a console program for each Windows platform's machine,
 // the description baked in all the same.
 func TestCompileWindows(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	minion := []byte(`{"format":"logos.bob-dummy.v1","greeting":"hello"}` + "\n")
 	for platform, machine := range map[string]uint16{
@@ -113,6 +115,7 @@ func TestCompileWindows(t *testing.T) {
 // ARM: a 64-bit build, and a 32-bit one for the build's ARM version
 // (GOARM, 7 when it has none), which the binary's build info names.
 func TestCompileARM(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	minion := []byte{0xa1, 0x01, 0x50, 0xde, 0xad, 0xbe, 0xef}
 	bin, err := compile(context.Background(), testMinionSrc, "linux-elf", "linux/arm64", minion, nil, "", io.Discard)
@@ -151,6 +154,7 @@ func TestCompileARM(t *testing.T) {
 }
 
 func TestCompileLogs(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	var lines []string
 	l := &lineLog{logf: func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }}

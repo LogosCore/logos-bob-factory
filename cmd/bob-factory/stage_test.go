@@ -159,6 +159,7 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // session through a failed check-in, and starts over when core closes the
 // session.
 func TestMinionStages(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("runs a linux/amd64 minion")
@@ -274,6 +275,7 @@ func waitCheckIns(t *testing.T, core *fakeCore, cmd *exec.Cmd, logs *bytes.Buffe
 // A minion built with a persisted session claims it in its hello; told
 // another process took it, it starts over without claiming.
 func TestMinionClaimsPersistedSession(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("runs a linux/amd64 minion")
@@ -303,6 +305,7 @@ func formatUUID(b [16]byte) string {
 // sends its output as results, the structured output of ls as data, a shell
 // command's exit code, and stops once the exit task's end is delivered.
 func TestMinionRunsTasks(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("runs a linux/amd64 minion")

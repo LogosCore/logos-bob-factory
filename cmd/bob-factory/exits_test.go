@@ -63,6 +63,7 @@ func TestErrorCodesMatchTheMinion(t *testing.T) {
 
 // A minion whose config does not read exits with code 3 at once.
 func TestMinionExitsWithItsCode(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("runs a linux/amd64 minion")
@@ -147,6 +148,7 @@ func TestBakeExitCodes(t *testing.T) {
 // A minion built with codes of its own exits with its build's: its config
 // does not read, and it exits with what 3 was drawn as.
 func TestMinionExitsWithItsBuildsCode(t *testing.T) {
+	t.Parallel()
 	needGo(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("runs a linux/amd64 minion")
