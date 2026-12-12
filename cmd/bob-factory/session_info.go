@@ -21,8 +21,9 @@ import (
 // holds, delegates, tasks at once, feedback and restarts. Its keys are never
 // printed: their suite is.
 var sessionInfoCommand = protocol.FactoryCommand{
-	ID:    "session_info",
-	Label: "Session info",
+	ID:        "session_info",
+	Label:     "Session info",
+	APIScopes: []string{protocol.ScopeSessionRead},
 	Description: "Prints the session as core keeps it: the host and process its minion's hello said, its check-ins, " +
 		"addresses, the connection it uses and its moves, delegates, restarts and feedback. BOB runs it, not the minion: " +
 		"it answers while the minion is out of reach. Its keys are left out.",
@@ -31,8 +32,12 @@ var sessionInfoCommand = protocol.FactoryCommand{
 // sessionInfo is session_info's code.
 type sessionInfo struct{}
 
-func (sessionInfo) Run(_ context.Context, t *factory.CommandTask) (factory.CommandResult, error) {
-	writeSessionInfo(t.Out(), buildSchema, t.Session)
+func (sessionInfo) Run(ctx context.Context, t *factory.CommandTask) (factory.CommandResult, error) {
+	sess, err := t.SessionRecord(ctx)
+	if err != nil {
+		return factory.CommandResult{}, fmt.Errorf("session record: %w", err)
+	}
+	writeSessionInfo(t.Out(), buildSchema, sess)
 	return factory.CommandResult{OK: true}, nil
 }
 

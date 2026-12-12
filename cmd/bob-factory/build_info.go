@@ -20,8 +20,9 @@ import (
 // keys (their suite is), the minion config (it holds them: its size is),
 // credentials' values (their ids, types and names are) and links.
 var buildInfoCommand = protocol.FactoryCommand{
-	ID:    "build_info",
-	Label: "Build info",
+	ID:        "build_info",
+	Label:     "Build info",
+	APIScopes: []string{protocol.ScopeSessionRead, protocol.ScopeBuildRead},
 	Description: "Prints the session's build as core keeps it: its target, values, commands, connections, exit codes and " +
 		"artifact. BOB runs it, not the minion: it answers while the minion is out of reach. Keys and secrets are left out.",
 }
@@ -29,12 +30,23 @@ var buildInfoCommand = protocol.FactoryCommand{
 // buildInfo is build_info's code.
 type buildInfo struct{}
 
-func (buildInfo) Run(_ context.Context, t *factory.CommandTask) (factory.CommandResult, error) {
-	req, err := t.BuildRequest()
+func (buildInfo) Run(ctx context.Context, t *factory.CommandTask) (factory.CommandResult, error) {
+	sess, err := t.SessionRecord(ctx)
 	if err != nil {
-		return factory.CommandResult{}, fmt.Errorf("the build's request does not read: %w", err)
+		return factory.CommandResult{}, fmt.Errorf("session record: %w", err)
 	}
-	writeBuildInfo(t.Out(), buildSchema, t.Session, t.Build, req)
+	build, err := t.BuildRecord(ctx)
+	if err != nil {
+		return factory.CommandResult{}, fmt.Errorf("build record: %w", err)
+	}
+	var req protocol.BuildRequest
+	if !build.BuildDeleted {
+		req, err = build.ReadRequest()
+		if err != nil {
+			return factory.CommandResult{}, fmt.Errorf("the build's request does not read: %w", err)
+		}
+	}
+	writeBuildInfo(t.Out(), buildSchema, sess, build, req)
 	return factory.CommandResult{OK: true}, nil
 }
 
