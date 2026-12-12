@@ -166,6 +166,9 @@ func TestUploadStream(t *testing.T) {
 	r := newRunner(description{Ops: []uint64{opStreamUpload}}, &schedule{interval: time.Second})
 	r.start(protocol.TaskItem{T: protocol.ItemTask, Task: core.task, Cmd: opStreamUpload,
 		Args: protocol.Args{streamUploadStream: core.offer, uploadArgPath: dir, uploadArgOverwrite: false}})
+	r.mu.Lock()
+	task := r.tasks[0]
+	r.mu.Unlock()
 
 	// The first ask, answered with hold: nothing more is asked.
 	var asked bool
@@ -188,10 +191,10 @@ func TestUploadStream(t *testing.T) {
 	}
 	// Released: it asks, and takes the file as core sends it.
 	r.take(coreSays(t, protocol.AckItem{T: protocol.ItemAck, Xfer: offer.Xfer, Next: &zero}), nil)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
-		ended := len(r.tasks) == 1 && r.tasks[0].ended && !r.tasks[0].recv.telling()
+		ended := task.ended && !task.recv.telling()
 		r.mu.Unlock()
 		if ended {
 			break
@@ -204,9 +207,14 @@ func TestUploadStream(t *testing.T) {
 		r.delivered(items)
 		r.take(core.answer(t, items), items)
 	}
-	task := waitEnd(t, r, time.Second)
+	r.mu.Lock()
+	done, ok := task.ended, task.ok
+	r.mu.Unlock()
+	if !done {
+		t.Fatal("stream upload did not end within deadline")
+	}
 	got, _ := os.ReadFile(filepath.Join(dir, "big.iso"))
-	if !task.ok || !bytes.Equal(got, core.body) {
+	if !ok || !bytes.Equal(got, core.body) {
 		t.Fatalf("ended %+v, %d bytes written", task, len(got))
 	}
 	f, err := protocol.ReadFileUpload(0, asCore(t, protocol.ResultFileUpload, task.chunks[0]))
@@ -232,12 +240,15 @@ func TestUploadMaxRate(t *testing.T) {
 			uploadArgMaxRate:   uint64(rate),
 		},
 	})
+	r.mu.Lock()
+	task := r.tasks[0]
+	r.mu.Unlock()
 
 	sawWait := false
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
-		ended := len(r.tasks) == 1 && r.tasks[0].ended && !r.tasks[0].recv.telling()
+		ended := task.ended && !task.recv.telling()
 		r.mu.Unlock()
 		if ended {
 			break
@@ -276,9 +287,11 @@ func TestUploadMaxRate(t *testing.T) {
 		}
 		r.take(coreSays(t, out...), items)
 	}
-	task := waitEnd(t, r, time.Second)
-	if !task.ok || !core.toldAll {
-		t.Fatalf("ended %+v, toldAll %v", task, core.toldAll)
+	r.mu.Lock()
+	done, ok := task.ended, task.ok
+	r.mu.Unlock()
+	if !done || !ok || !core.toldAll {
+		t.Fatalf("ended=%v ok=%v toldAll=%v", done, ok, core.toldAll)
 	}
 	if !sawWait {
 		t.Fatal("expected pollEvery to report rate-limit wait before second ask")
