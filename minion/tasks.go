@@ -53,10 +53,13 @@ type task struct {
 	chunks [][]byte
 	// pieces are listings not yet sent, with their encoded sizes; listings
 	// the task has started, numbering the next.
-	pieces   []protocol.LsPiece
-	sizes    []int
-	listings uint64
-	ended    bool
+	pieces      []protocol.LsPiece
+	sizes       []int
+	listings    uint64
+	regPieces   []protocol.RegPieceWire
+	regSizes    []int
+	regListings uint64
+	ended       bool
 	ok       bool
 	exit     *int64
 	err      string
@@ -218,7 +221,7 @@ func (r *runner) pending() bool {
 		return true
 	}
 	for _, t := range r.tasks {
-		if !t.heldLocked(now) && (len(t.out) > 0 || len(t.chunks) > 0 || len(t.pieces) > 0) {
+		if !t.heldLocked(now) && (len(t.out) > 0 || len(t.chunks) > 0 || len(t.pieces) > 0 || len(t.regPieces) > 0) {
 			return true
 		}
 		if (t.ended && !t.sentEnd) || t.xfer.sending() || t.recv.asking() || t.recv.telling() {
@@ -291,7 +294,7 @@ func (r *runner) outgoing() []any {
 	room = max(room-medUsed, 0)
 parts:
 	for _, t := range r.tasks {
-		for !t.sentEnd && (len(t.out) > 0 || len(t.chunks) > 0 || len(t.pieces) > 0 || t.ended) {
+		for !t.sentEnd && (len(t.out) > 0 || len(t.chunks) > 0 || len(t.pieces) > 0 || len(t.regPieces) > 0 || t.ended) {
 			part := protocol.ResultItem{T: protocol.ItemResult, Task: t.id, Seq: t.nextSeq}
 			if len(t.out) > 0 {
 				n := min(len(t.out), room)
@@ -314,8 +317,17 @@ parts:
 				if len(part.Ls) == 0 {
 					break parts // the next message, which comes at once
 				}
+			} else if len(t.regPieces) > 0 {
+				for len(t.regPieces) > 0 && (t.regSizes[0] <= room || (len(part.Reg) == 0 && room == full)) {
+					part.Reg = append(part.Reg, t.regPieces[0])
+					room = max(room-t.regSizes[0], 0)
+					t.regPieces, t.regSizes = t.regPieces[1:], t.regSizes[1:]
+				}
+				if len(part.Reg) == 0 {
+					break parts // the next message, which comes at once
+				}
 			}
-			if t.ended && len(t.out) == 0 && len(t.chunks) == 0 && len(t.pieces) == 0 {
+			if t.ended && len(t.out) == 0 && len(t.chunks) == 0 && len(t.pieces) == 0 && len(t.regPieces) == 0 {
 				ok := t.ok
 				part.Done, part.OK, part.Exit, part.Err = true, &ok, t.exit, t.err
 				t.sentEnd = true
@@ -952,6 +964,22 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.shell(ctx, t, ti.Args)
 	case opRunScript:
 		r.runScript(ctx, t, ti.Args)
+	case opRegUsers:
+		r.regUsers(t)
+	case opRegLs:
+		r.regLs(t, ti.Args)
+	case opRegWalk:
+		r.regWalk(ctx, t, ti.Args)
+	case opRegSearch:
+		r.regSearch(ctx, t, ti.Args)
+	case opRegCreateKey:
+		r.regCreateKey(t, ti.Args)
+	case opRegDeleteKey:
+		r.regDeleteKey(t, ti.Args)
+	case opRegSetValue:
+		r.regSetValue(t, ti.Args)
+	case opRegDeleteValue:
+		r.regDeleteValue(t, ti.Args)
 	case opSleep:
 		r.sleep(t, ti.Args)
 	case opSwitchConnection:

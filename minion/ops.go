@@ -77,6 +77,15 @@ const (
 	opScreenStream = 39
 	// opRunScript runs a preprocessed script fed on stdin (tasks.go).
 	opRunScript = 40
+	// Windows registry browser commands (reg.go, reg_windows.go).
+	opRegUsers       = 41
+	opRegLs          = 42
+	opRegWalk        = 43
+	opRegSearch      = 44
+	opRegCreateKey   = 45
+	opRegDeleteKey   = 46
+	opRegSetValue    = 47
+	opRegDeleteValue = 48
 )
 
 // Params, by command.
@@ -217,4 +226,37 @@ const (
 	runScriptArgv    = 2
 	runScriptStdin   = 3
 	runScriptTimeout = 4
+)
+
+// Windows registry commands' params.
+const (
+	regLsPath = 1
+	regLsUser = 2
+
+	regWalkPath    = 1
+	regWalkUser    = 2
+	regWalkDepth   = 3
+	regWalkMaxKeys = 4
+
+	regSearchPath       = 1
+	regSearchQuery      = 2
+	regSearchUser       = 3
+	regSearchDepth      = 4
+	regSearchMaxMatches = 5
+
+	regCreateKeyPath = 1
+	regCreateKeyUser = 2
+
+	regDeleteKeyPath      = 1
+	regDeleteKeyRecursive = 2
+	regDeleteKeyUser      = 3
+
+	regSetValuePath  = 1
+	regSetValueName  = 2
+	regSetValueValue = 3
+	regSetValueUser  = 4
+
+	regDeleteValuePath = 1
+	regDeleteValueName = 2
+	regDeleteValueUser = 3
 )

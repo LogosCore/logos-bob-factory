@@ -133,7 +133,7 @@ func (r *runner) waitBacklog(ctx context.Context, t *task) bool {
 			return false
 		}
 		r.mu.Lock()
-		waiting := len(t.pieces)
+		waiting := len(t.pieces) + len(t.regPieces)
 		r.mu.Unlock()
 		if waiting < walkBacklog {
 			return true
