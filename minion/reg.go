@@ -511,7 +511,7 @@ func decodeRegValueWire(name string, typ uint32, raw []byte) protocol.RegValueWi
 			if len(s) > protocol.MaxRegValueInline {
 				out.Data = truncateUTF8(s, protocol.MaxRegValueInline)
 				out.Truncated = true
-			} else if s != "" {
+			} else {
 				out.Data = s
 			}
 			return out

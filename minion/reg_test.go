@@ -14,6 +14,7 @@ func TestRegValueEncodeDecodeRoundtrip(t *testing.T) {
 		arg  protocol.RegValueArg
 	}{
 		{"sz", protocol.RegValueArg{Type: protocol.RegTypeSZ, Data: "Hello World"}},
+		{"", protocol.RegValueArg{Type: protocol.RegTypeSZ, Data: ""}},
 		{"expand_sz", protocol.RegValueArg{Type: protocol.RegTypeExpandSZ, Data: `%SystemRoot%\System32`}},
 		{"multi_sz", protocol.RegValueArg{Type: protocol.RegTypeMultiSZ, Data: []string{"one", "two", "three"}}},
 		{"dword", protocol.RegValueArg{Type: protocol.RegTypeDWORD, Data: uint64(0x1f90)}},
