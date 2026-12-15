@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net"
 	"testing"
 	"time"
 
@@ -182,5 +183,70 @@ func TestWindowGrowsUnderSteadyFlow(t *testing.T) {
 	}
 	if st.win() != maxWindow {
 		t.Errorf("a full window for 30 s grew it to %d, not %d", st.win(), maxWindow)
+	}
+}
+
+func TestRTTIgnoresProbeAndZeroRoomAck(t *testing.T) {
+	ts := newTunnels(func() {})
+	task := []byte{1, 2, 3, 4}
+	tun := &tunnel{task: task, streams: map[uint64]*tstream{}}
+	ts.byTask[string(task)] = tun
+
+	// 1. Zero-window probe (Off >= limit) must not arm rttAt.
+	c1, c2 := net.Pipe()
+	defer func() { _ = c1.Close() }()
+	defer func() { _ = c2.Close() }()
+	probeSt := &tstream{
+		t:         tun,
+		id:        1,
+		conn:      c1,
+		out:       []byte("payload"),
+		base:      100,
+		sent:      100,
+		limit:     100,
+		sentAt:    time.Now().Add(-ts.resend - time.Second),
+		outSignal: make(chan struct{}, 1),
+	}
+	tun.streams[1] = probeSt
+
+	items, _ := ts.items(64<<10, 32)
+	if len(items) == 0 {
+		t.Fatal("expected zero-window probe item")
+	}
+	if !probeSt.rttAt.IsZero() {
+		t.Fatalf("zero-window probe armed rttAt: %v", probeSt.rttAt)
+	}
+
+	// 2. Partial ack with Room == 0 must clear rttAt.
+	backSt := &tstream{
+		t:         tun,
+		id:        2,
+		conn:      c1,
+		out:       bytes.Repeat([]byte("b"), 200),
+		base:      0,
+		sent:      0,
+		limit:     200,
+		outSignal: make(chan struct{}, 1),
+	}
+	delete(tun.streams, 1)
+	tun.streams[2] = backSt
+
+	items, _ = ts.items(64<<10, 32)
+	if len(items) == 0 {
+		t.Fatal("expected data item")
+	}
+	if backSt.rttAt.IsZero() || backSt.rttEnd != 200 {
+		t.Fatalf("normal send should arm rttAt for 200, got rttAt=%v rttEnd=%d", backSt.rttAt, backSt.rttEnd)
+	}
+
+	zeroRoom := uint64(0)
+	ts.takeAck(protocol.TunnelAckItem{Task: task, Stream: 2, Next: 100, Room: &zeroRoom})
+	if !backSt.rttAt.IsZero() {
+		t.Fatalf("partial ack with Room=0 kept rttAt armed: %v", backSt.rttAt)
+	}
+	openRoom := uint64(4096)
+	ts.takeAck(protocol.TunnelAckItem{Task: task, Stream: 2, Next: 200, Room: &openRoom})
+	if ts.rtt.have {
+		t.Fatalf("zero-room stall polluted minion RTT: %v", ts.rtt.srtt)
 	}
 }

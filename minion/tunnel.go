@@ -1069,6 +1069,11 @@ func (ts *tunnels) takeAck(a protocol.TunnelAckItem) {
 	if a.Room != nil {
 		room = *a.Room
 	}
+	if !st.rttAt.IsZero() && a.Next < st.rttEnd && a.Room != nil && *a.Room == 0 {
+		// Core's receive buffer is full before covering rttEnd: waiting
+		// for it to drain would measure client backpressure, not link RTT.
+		st.rttAt = time.Time{}
+	}
 	ts.measured(st, a.Next)
 	if a.Next > st.base {
 		st.sentAt = time.Now()
@@ -1195,6 +1200,7 @@ func (ts *tunnels) items(room, most int) ([]any, int) {
 				if !put(*d, len(d.Data)+tunnelItemSize) {
 					break rounds
 				}
+				probe := len(d.Data) > 0 && d.Off >= st.limit
 				switch {
 				case len(d.Data) == 1 && !d.EOF && d.Off >= st.limit:
 					// A probe of a window shut.
@@ -1203,7 +1209,7 @@ func (ts *tunnels) items(room, most int) ([]any, int) {
 					st.stats.resends++
 					st.stats.resent += uint64(len(d.Data))
 				}
-				st.measure(d.End(), d.Off < st.sent, now)
+				st.measure(d.End(), d.Off < st.sent || probe, now)
 				st.sent, st.sentAt = d.End(), now
 				st.stats.flight = max(st.stats.flight, int(st.sent-min(st.sent, st.base))) //nolint:gosec // within tunnelHeld
 				moved = true
