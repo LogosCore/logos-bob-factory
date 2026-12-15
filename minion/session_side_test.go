@@ -180,7 +180,7 @@ func startSideSession(t *testing.T, c *wsCore, conns ...protocol.MinionConnectio
 	d := description{Build: c.buildID, Keys: c.keys, Connections: conns, Ops: []uint64{opSleep, opExit, opHello, opShell, opSwitchConnection, opTunnel},
 		Greeting: "hi"}
 	done := make(chan error, 1)
-	go func() { done <- session(tr, schedule{interval: time.Second}, d, c.buildID, c.keys, nil) }()
+	go func() { done <- session(tr, schedule{interval: time.Second}, d, c.buildID, c.keys, nil, nil) }()
 	t.Cleanup(func() {
 		c.push(protocol.ErrItem{T: protocol.ItemErr, Code: protocol.ErrItemSessionClosed, Msg: "the test is over"})
 		select {

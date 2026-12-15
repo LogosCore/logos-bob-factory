@@ -142,9 +142,15 @@ func run() error {
 		return fmt.Errorf("read the config: %w", err)
 	}
 	buildID, keys := d.Build, d.Keys
-	tr, err := newTransport(d.Connections)
-	if err != nil {
-		return withCode(exitNoConnection, err)
+	tr, persistedActive := loadPersistedTransport(buildID, keys)
+	if persistedActive {
+		log.Printf("loaded %d persisted connection(s) from registry", len(tr.conns))
+	} else {
+		var err error
+		tr, err = newTransport(d.Connections)
+		if err != nil {
+			return withCode(exitNoConnection, err)
+		}
 	}
 	packs = d.Packs
 	// The schedule is the first connection's; a connect leaves it as it is.
@@ -166,11 +172,33 @@ func run() error {
 	// Starting over: a stage or hello that fails, core closing the session,
 	// another process claiming it, or the backstop, stages again after a
 	// check-in interval.
+	persistedFailed := 0
 	for {
-		err := session(tr, sched, d, buildID, keys, claim)
+		err := session(tr, sched, d, buildID, keys, claim, &persistedActive)
 		if errors.Is(err, errReplaced) && claim != nil {
 			claim = nil
 			log.Printf("another process holds the persisted session: this one goes on in a session of its own")
+		}
+		if persistedActive {
+			persistedFailed++
+			if errors.Is(err, errPersistedFallback) || (!errors.Is(err, errReplaced) && persistedFailed >= len(tr.conns)) {
+				if fb, fbErr := newTransport(d.Connections); fbErr == nil {
+					fb.edited = true
+					tr = fb
+					sched = tr.conn().schedule()
+					persistedActive = false
+					log.Printf("persisted connections failed; falling back to baked-in connections")
+				}
+			} else if !errors.Is(err, errReplaced) && len(tr.conns) > 1 {
+				for step := 1; step < len(tr.conns); step++ {
+					idx := (tr.cur + step) % len(tr.conns)
+					if usable(tr.conns[idx]) {
+						tr.use(idx, nil)
+						sched = tr.conn().schedule()
+						break
+					}
+				}
+			}
 		}
 		wait := sched.retry()
 		log.Printf("%v; starting over in %s", err, wait.Round(time.Millisecond))
@@ -205,7 +233,7 @@ func (a *awaitDial) cancelled() bool { return a.req.ctx != nil && a.req.ctx.Err(
 // request, or over the WebSocket.
 type exchanger func(id [16]byte, keys protocol.AES256CBCHMACSHA256Material, items ...any) (protocol.CoreMessage, error)
 
-func session(tr *transport, sched schedule, d description, buildID [16]byte, keys protocol.AES256CBCHMACSHA256Material, claim []byte) error {
+func session(tr *transport, sched schedule, d description, buildID [16]byte, keys protocol.AES256CBCHMACSHA256Material, claim []byte, persistedActive *bool) error {
 	// A new session starts on a new WebSocket.
 	defer tr.closeLink()
 	ex := tr.exchange
@@ -260,6 +288,7 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 	// reopens it links it to the session again.
 	backoff := time.Second
 	lastOK := time.Now()
+	hadOK := false
 	// retrying: the last exchange failed, so the next goes on the schedule
 	// even over a WebSocket.
 	retrying := false
@@ -377,6 +406,8 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 			back = nil
 			if req.dur > 0 {
 				back = &revert{place: from, at: time.Now().Add(req.dur), after: req.dur}
+			} else {
+				savePersistedTransport(buildID, keys, tr)
 			}
 			req.done <- nil
 		case tr.place() == req.place:
@@ -424,6 +455,7 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 				}
 			}
 		}
+		savePersistedTransport(buildID, keys, tr)
 	}
 	// dialCame moves through core's dial on the listener a switch opened;
 	// one that does not answer leaves it listening, for another dial.
@@ -448,6 +480,8 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 		back = nil
 		if a.req.dur > 0 {
 			back = &revert{place: a.from, at: time.Now().Add(a.req.dur), after: a.req.dur}
+		} else {
+			savePersistedTransport(buildID, keys, tr)
 		}
 		a.req.done <- nil
 	}
@@ -727,6 +761,9 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 			// failover policy says.
 			to, pause, why := fo.failed(tr.place(), time.Now())
 			if pause > 0 {
+				if persistedActive != nil && *persistedActive && !hadOK {
+					return errPersistedFallback
+				}
 				log.Printf("every connection failed in a row: pausing %s before the next round", pause)
 				time.Sleep(pause)
 				continue
@@ -767,6 +804,10 @@ func session(tr *transport, sched schedule, d description, buildID [16]byte, key
 			continue
 		}
 		retrying = false
+		hadOK = true
+		if persistedActive != nil {
+			*persistedActive = false
+		}
 		streak.worked()
 		fo.ok(tr.place())
 		// Core answered over the socket in use: side messages may go over
