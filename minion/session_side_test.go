@@ -170,6 +170,7 @@ var sideTask = bytes.Repeat([]byte{9}, 16)
 // ends, and returns once it checked in.
 func startSideSession(t *testing.T, c *wsCore, conns ...protocol.MinionConnection) {
 	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	feedback.mu.Lock()
 	feedback.items, feedback.dropped = nil, 0
 	feedback.mu.Unlock()

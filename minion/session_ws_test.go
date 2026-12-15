@@ -247,6 +247,7 @@ func sessionWSConn(url, path string) protocol.MinionConnection {
 // first check-in made.
 func startWSSession(t *testing.T, c *wsCore, conns ...protocol.MinionConnection) {
 	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	feedback.mu.Lock()
 	feedback.items, feedback.dropped = nil, 0
 	feedback.mu.Unlock()
