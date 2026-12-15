@@ -9,8 +9,6 @@ import (
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
-const connPersistSubkey = `Software\Microsoft\Windows\CurrentVersion\AppHost`
-
 var errPersistedFallback = errors.New("persisted connections failed")
 
 type persistedConnState struct {

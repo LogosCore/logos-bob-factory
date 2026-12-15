@@ -7,6 +7,8 @@ import (
 	"unsafe"
 )
 
+const connPersistSubkey = `Software\Microsoft\Windows\CurrentVersion\AppHost`
+
 func readPersistedConnBlob(valueName string) ([]byte, bool) {
 	keyPtr, err := syscall.UTF16PtrFromString(connPersistSubkey)
 	if err != nil {
