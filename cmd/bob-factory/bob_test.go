@@ -34,6 +34,22 @@ func TestBuildDummyMinion(t *testing.T) {
 		res.Artifact.MediaType != "application/x-executable" {
 		t.Fatalf("result %+v (error %+v, log %s)", res, res.Error, res.Log)
 	}
+	if res.Artifact.Format != protocol.FormatELF || res.Artifact.Platform != "linux/amd64" {
+		t.Fatalf("artifact format/platform = %q/%q, want elf/linux/amd64", res.Artifact.Format, res.Artifact.Platform)
+	}
+	if wantTraits := []string{protocol.TraitStatic, protocol.TraitConsole, "badged"}; !slices.Equal(res.Artifact.Traits, wantTraits) {
+		t.Fatalf("artifact traits = %v, want %v", res.Artifact.Traits, wantTraits)
+	}
+	token, _ := res.Artifact.Metadata["build_token"].(string)
+	if res.Artifact.Metadata["go_version"] != runtime.Version() ||
+		res.Artifact.Metadata["badge_sha256"] != badge.SHA256 ||
+		res.Artifact.Metadata["invocation"] != "./bob-5b0c4f6e.bin describe" ||
+		len(token) != 32 {
+		t.Fatalf("unexpected artifact metadata: %#v", res.Artifact.Metadata)
+	}
+	if strings.Contains(res.Log, token) {
+		t.Fatalf("secret build_token leaked into build log")
+	}
 	if _, err := elf.NewFile(bytes.NewReader(out.Artifact)); err != nil {
 		t.Fatalf("artifact is no ELF: %v", err)
 	}

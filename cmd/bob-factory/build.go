@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync/atomic"
 
@@ -97,11 +100,39 @@ var buildSchema = protocol.BuildSchema{
 			Description: "An image the minion would wear. BOB checks it as it builds; a file's bytes never go in a minion config.",
 		},
 	},
+	Metadata: []protocol.FieldSpec{
+		{
+			Key: "go_version", Type: protocol.FieldString, Label: "Go version", Group: "Build", Order: 1, Required: true,
+			Description: "The Go toolchain version that compiled the binary.",
+		},
+		{
+			Key: "config_size", Type: protocol.FieldBytes, Label: "Minion config size", Group: "Build", Order: 2, Required: true,
+			Description: "Size of the numbered CBOR minion config baked into the binary.",
+		},
+		{
+			Key: "command_count", Type: protocol.FieldInt, Label: "Compiled commands", Group: "Build", Order: 3, Required: true,
+			Description: "How many commands were built into this minion.",
+		},
+		{
+			Key: "invocation", Type: protocol.FieldString, Format: protocol.FormatMultiline, Label: "Describe command", Group: "Usage", Order: 4, Required: true,
+			Description: "Run with describe to inspect the config baked into the binary.",
+		},
+		{
+			Key: "badge_sha256", Type: protocol.FieldString, Label: "Badge SHA-256", Group: "Build", Order: 5,
+			Description: "SHA-256 of the verified badge image, when one was supplied.",
+		},
+		{
+			Key: "build_token", Type: protocol.FieldSecret, Label: "Build token", Group: "Verification", Order: 6, Required: true,
+			Description: "Per-build verification secret (never logged or indexed in build search).",
+		},
+	},
 	Targets: []protocol.BuildTarget{
 		{
-			ID: "linux-elf", Label: "Linux binary", Format: "elf",
-			Platforms:   []string{"linux/amd64", "linux/386", "linux/arm64", "linux/arm"},
-			Description: "A static Linux binary, the dummy minion: run with describe, it prints the config baked in when it was compiled.",
+			ID: "linux-elf", Label: "Linux binary", Format: protocol.FormatELF,
+			Platforms:      []string{"linux/amd64", "linux/386", "linux/arm64", "linux/arm"},
+			Traits:         []string{protocol.TraitStatic, protocol.TraitConsole},
+			OptionalTraits: []string{"badged"},
+			Description:    "A static Linux binary, the dummy minion: run with describe, it prints the config baked in when it was compiled.",
 			// 32-bit ARM comes in versions: the build says which (GOARM).
 			Fields: []protocol.FieldSpec{{
 				Key: "goarm", Num: 5, Type: protocol.FieldEnum, Label: "ARM version", Default: "7", Group: "Platform", Order: 5,
@@ -114,13 +145,20 @@ var buildSchema = protocol.BuildSchema{
 					{Value: "5", Label: "ARMv5", Description: "Floating point in software: slower."},
 				},
 			}},
+			Metadata: []protocol.FieldSpec{{
+				Key: "goarm", Type: protocol.FieldString, Label: "ARM version (GOARM)", Group: "Platform", Order: 7,
+				Platforms:   []string{"linux/arm"},
+				Description: "Effective GOARM level compiled into the 32-bit ARM binary.",
+			}},
 			// Linux has no named pipes: its tunnels open the rest.
 			Opens: []string{protocol.OpenTCP, protocol.OpenUDP, protocol.OpenUnix, protocol.OpenSource, protocol.OpenTLS, protocol.OpenProcess,
 				protocol.OpenAccept, protocol.OpenICMP},
 		},
 		{
-			ID: "windows-exe", Label: "Windows executable", Format: "exe",
-			Platforms: []string{"windows/amd64", "windows/386", "windows/arm64"},
+			ID: "windows-exe", Label: "Windows executable", Format: protocol.FormatEXE,
+			Platforms:      []string{"windows/amd64", "windows/386", "windows/arm64"},
+			Traits:         []string{protocol.TraitConsole},
+			OptionalTraits: []string{"badged"},
 			Description: "A Windows console program (.exe), the same dummy minion: its shell is cmd.exe, its machine id " +
 				"the firmware's UUID or the install's MachineGuid, its hello says its integrity level and domain.",
 		},
@@ -735,6 +773,7 @@ func (b *bob) Steps(req protocol.BuildRequest) []protocol.BuildStep {
 
 func (b *bob) Build(ctx context.Context, job *factory.Job) (factory.Result, error) {
 	s := b.current()
+	var badgeSHA string
 	if f, ok := job.File("badge"); ok {
 		job.Step(stepBadge.ID, "checking the badge")
 		job.Logf("badge %s: %d bytes, %s", f.Name, f.Size, cmp.Or(f.MediaType, "no media type"))
@@ -742,6 +781,7 @@ func (b *bob) Build(ctx context.Context, job *factory.Job) (factory.Result, erro
 			job.Logf("the badge does not read: %v", err)
 			return factory.Result{}, factory.Fail("badge_unreadable", err.Error())
 		}
+		badgeSHA = f.SHA256
 		job.Logf("badge checked: its size and SHA-256 match")
 	}
 	req := job.Request
@@ -787,8 +827,34 @@ func (b *bob) Build(ctx context.Context, job *factory.Job) (factory.Result, erro
 		return factory.Result{}, err
 	}
 	job.Logf("uploaded %s", name)
+
+	var traits []string
+	if badgeSHA != "" {
+		traits = append(traits, "badged")
+	}
+	invocation := "./" + name + " describe"
+	if req.Target == "windows-exe" {
+		invocation = `.\` + name + " describe"
+	}
+	var tokenBuf [16]byte
+	_, _ = rand.Read(tokenBuf[:])
+	metadata := map[string]any{
+		"go_version":    runtime.Version(),
+		"config_size":   len(req.MinionConfig),
+		"command_count": len(req.Commands),
+		"invocation":    invocation,
+		"build_token":   hex.EncodeToString(tokenBuf[:]),
+	}
+	if badgeSHA != "" {
+		metadata["badge_sha256"] = badgeSHA
+	}
+	if goarm := goarmOf(req); goarm != "" {
+		metadata["goarm"] = goarm
+	}
 	return factory.Result{
 		Warnings: []string{"a dummy minion, made to try the build flow end to end"},
+		Traits:   traits,
+		Metadata: metadata,
 	}, nil
 }
 
