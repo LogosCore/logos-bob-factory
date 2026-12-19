@@ -848,7 +848,13 @@ func (b *bob) Build(ctx context.Context, job *factory.Job) (factory.Result, erro
 	if badgeSHA != "" {
 		metadata["badge_sha256"] = badgeSHA
 	}
-	if goarm := goarmOf(req); goarm != "" {
+	if req.Platform == "linux/arm" {
+		if goarm := goarmOf(req); goarm != "" {
+			metadata["goarm"] = goarm
+		} else {
+			metadata["goarm"] = "7"
+		}
+	} else if goarm := goarmOf(req); goarm != "" {
 		metadata["goarm"] = goarm
 	}
 	return factory.Result{

@@ -103,6 +103,17 @@ func writeBuildInfo(w io.Writer, schema protocol.BuildSchema, s protocol.Session
 		}
 		row("  ", "Artifact", art)
 		row("  ", "Artifact SHA-256", a.SHA256)
+		if a.Format != "" {
+			row("  ", "Artifact format", a.Format)
+		}
+		if len(a.Traits) > 0 {
+			row("  ", "Artifact traits", strings.Join(a.Traits, ", "))
+		}
+		for _, mf := range schema.PlatformMetadata(target, b.Platform) {
+			if v, ok := a.Metadata[mf.Key]; ok && v != nil {
+				row("  ", cmp.Or(mf.Label, mf.Key), fieldValue(mf, v, nil, nil))
+			}
+		}
 	}
 	for _, warning := range b.Warnings {
 		row("  ", "Warning", warning)
