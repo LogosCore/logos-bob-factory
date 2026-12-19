@@ -128,7 +128,7 @@ func (l *tcpLink) take(c net.Conn) {
 	l.mu.Lock()
 	if l.open >= max(1, l.conn.intParam(tcpMaxConnections, 1)) {
 		l.mu.Unlock()
-		report(protocol.FeedbackWarning, "tcp_refused", nil, "a connection from %s came past max_connections (%d): closed",
+		report(protocol.FeedbackWarning, feedbackConnectionError, nil, "a connection from %s came past max_connections (%d): closed",
 			c.RemoteAddr(), max(1, l.conn.intParam(tcpMaxConnections, 1)))
 		_ = c.Close()
 		return

@@ -82,6 +82,9 @@ var buildSchema = protocol.BuildSchema{
 	// The minions inflate packed items, and pack their own where it pays
 	// when the build has compression on (minion/packing.go).
 	Compression: []string{protocol.CompressionDeflate},
+	// Connection problems are ignored by default on new sessions so transient
+	// drops and failed check-ins stay recorded without flagging unread badges.
+	DefaultFeedbackIgnores: []string{"connection_error"},
 	Fields: []protocol.FieldSpec{
 		{
 			Key: "greeting", Num: 1, Type: protocol.FieldString, Label: "Greeting", Default: "hello from BOB", MaxLength: 200,

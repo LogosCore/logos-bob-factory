@@ -167,7 +167,7 @@ func (l *tcpDialLink) read(c net.Conn, gen uint64) {
 			l.mu.Unlock()
 			if !ours {
 				log.Printf("the connection to the channel closed: %v", err)
-				report(protocol.FeedbackWarning, "tcp_closed", nil, "the connection to the TCP channel closed: %v; it is dialed again", err)
+				report(protocol.FeedbackWarning, feedbackConnectionError, nil, "the connection to the TCP channel closed: %v; it is dialed again", err)
 			}
 			return
 		}

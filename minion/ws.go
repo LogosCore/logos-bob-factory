@@ -146,7 +146,7 @@ func (l *wsLink) read(ws *websocket.Conn, gen uint64) {
 			ours := l.closing == ws
 			l.mu.Unlock()
 			if !ours {
-				report(protocol.FeedbackWarning, "ws_closed", nil, "the WebSocket to the channel closed: %v; it opens again", err)
+				report(protocol.FeedbackWarning, feedbackConnectionError, nil, "the WebSocket to the channel closed: %v; it opens again", err)
 			}
 			return
 		}

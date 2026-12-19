@@ -84,7 +84,7 @@ func TestFailStreak(t *testing.T) {
 	s.failed(errors.New("timeout"))
 	s.worked()
 	fb, _ := feedback.take(1<<20, true)
-	if len(fb) != 1 || fb[0].Code != "checkin_failed" || !strings.Contains(fb[0].Msg, "3 check-ins failed") ||
+	if len(fb) != 1 || fb[0].Code != feedbackConnectionError || !strings.Contains(fb[0].Msg, "3 check-ins failed") ||
 		!strings.Contains(fb[0].Msg, "connection refused") {
 		t.Fatalf("%+v", fb)
 	}

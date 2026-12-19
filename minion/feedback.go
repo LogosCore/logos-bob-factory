@@ -31,6 +31,11 @@ type feedbackQueue struct {
 	wake func()
 }
 
+// feedbackConnectionError is the shared feedback code for BOB's connection
+// problems (failed check-ins, closed TCP/WebSocket connections, refused TCP
+// connections past max_connections), ignored by default in buildSchema.
+const feedbackConnectionError = "connection_error"
+
 // feedback is the process's queue.
 var feedback = &feedbackQueue{}
 
@@ -133,7 +138,7 @@ func (s *failStreak) failed(err error) {
 // worked ends the streak: a warning, when it was long enough.
 func (s *failStreak) worked() {
 	if s.n >= minFailStreak {
-		report(protocol.FeedbackWarning, "checkin_failed", nil, "%d check-ins failed in a row over %s (from %s UTC), the first: %v",
+		report(protocol.FeedbackWarning, feedbackConnectionError, nil, "%d check-ins failed in a row over %s (from %s UTC), the first: %v",
 			s.n, time.Since(s.first).Round(time.Second), s.first.UTC().Format("2006-01-02 15:04:05"), s.err)
 	}
 	s.n = 0
