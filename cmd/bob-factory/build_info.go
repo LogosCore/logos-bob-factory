@@ -115,6 +115,11 @@ func writeBuildInfo(w io.Writer, schema protocol.BuildSchema, s protocol.Session
 			}
 		}
 	}
+	for _, key := range slices.Sorted(maps.Keys(b.Sidecars)) {
+		sc := b.Sidecars[key]
+		row("  ", "Sidecar "+key, fmt.Sprintf("%s, %s, %s (SHA-256 %s)",
+			sc.Filename, byteSize(sc.Size), cmp.Or(sc.MediaType, "no media type"), sc.SHA256))
+	}
 	for _, warning := range b.Warnings {
 		row("  ", "Warning", warning)
 	}

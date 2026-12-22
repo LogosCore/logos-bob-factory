@@ -60,6 +60,18 @@ func devBuild(args []string) error {
 		return err
 	}
 	fmt.Printf("%s (%d bytes)\n", out, len(bin))
+	if req.Target == "windows-exe" {
+		mapName := "bob-" + req.BuildID[:8] + ".map"
+		mapBytes, nfuncs, err := windowsLinkMap(filepath.Base(out), bin)
+		if err != nil {
+			return err
+		}
+		mapOut := filepath.Join(*outDir, mapName)
+		if err := os.WriteFile(mapOut, mapBytes, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("%s (%d bytes, %d functions)\n", mapOut, len(mapBytes), nfuncs)
+	}
 	return nil
 }
 

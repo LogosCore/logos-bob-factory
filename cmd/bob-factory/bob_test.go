@@ -2,11 +2,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"debug/elf"
 	"debug/pe"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/logoscore/logos-golang-factory-core/pkg/factorytest"
@@ -33,6 +39,9 @@ func TestBuildDummyMinion(t *testing.T) {
 	if res.Status != protocol.BuildSucceeded || res.Artifact.Filename != "bob-5b0c4f6e.bin" ||
 		res.Artifact.MediaType != "application/x-executable" {
 		t.Fatalf("result %+v (error %+v, log %s)", res, res.Error, res.Log)
+	}
+	if len(res.Sidecars) != 0 {
+		t.Fatalf("linux-elf build emitted unexpected sidecars: %+v", res.Sidecars)
 	}
 	if res.Artifact.Format != protocol.FormatELF || res.Artifact.Platform != "linux/amd64" {
 		t.Fatalf("artifact format/platform = %q/%q, want elf/linux/amd64", res.Artifact.Format, res.Artifact.Platform)
@@ -98,12 +107,45 @@ func logLines(lines []protocol.BuildLogLine) string {
 	return b.String()
 }
 
-// A windows-exe build is the same minion compiled for Windows: an .exe.
+// A windows-exe build is the same minion compiled for Windows: an .exe,
+// accompanied by a link.map sidecar containing its PE sections and linked Go
+// function table.
 func TestBuildWindowsMinion(t *testing.T) {
 	t.Parallel()
 	st := factorytest.NewStore(t)
+
+	var (
+		scMu     sync.Mutex
+		sidecars = map[string][]byte{}
+	)
+	scSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		key := r.Header.Get(protocol.HeaderSidecarKey)
+		if key == "" {
+			http.Error(w, "missing sidecar key", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		scMu.Lock()
+		sidecars[key] = body
+		scMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(scSrv.Close)
+
 	req := coreRequest(t)
 	req.Artifact = protocol.ArtifactUpload{}
+	req.Sidecars = &protocol.ArtifactUpload{
+		UploadURL: scSrv.URL + "/sidecars/" + req.BuildID,
+		MaxSize:   factorytest.MaxArtifactSize,
+	}
 	req.Target, req.Platform = "windows-exe", "windows/amd64"
 	delete(req.Values, "badge")
 	req.Files = nil
@@ -119,8 +161,44 @@ func TestBuildWindowsMinion(t *testing.T) {
 	if err != nil || f.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
 		t.Fatalf("artifact is no amd64 PE: %v", err)
 	}
+	_ = f.Close()
 	if !strings.Contains(res.Log, "GOOS=windows GOARCH=amd64") {
 		t.Fatalf("log: %s", res.Log)
+	}
+
+	sc, ok := res.Sidecars["link.map"]
+	if !ok {
+		t.Fatalf("expected link.map sidecar in result, got %+v", res.Sidecars)
+	}
+	scMu.Lock()
+	mapBytes := sidecars["link.map"]
+	scMu.Unlock()
+	sum := sha256.Sum256(mapBytes)
+	if sc.Filename != "bob-5b0c4f6e.map" || sc.MediaType != "text/plain; charset=utf-8" ||
+		sc.Size != int64(len(mapBytes)) || sc.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("unexpected link.map sidecar descriptor: %+v (uploaded %d bytes)", sc, len(mapBytes))
+	}
+	mapText := string(mapBytes)
+	for _, want := range []string{
+		"Module:      bob-5b0c4f6e.exe",
+		"Machine:     x64 (IMAGE_FILE_MACHINE_AMD64)",
+		"Sections:",
+		".text",
+		".rdata",
+		"main.main",
+		"runtime.",
+	} {
+		if !strings.Contains(mapText, want) {
+			t.Errorf("link.map missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		"uploading sidecar link.map (bob-5b0c4f6e.map):",
+		"uploaded sidecar link.map (bob-5b0c4f6e.map)",
+	} {
+		if !logged(out.Log, "upload", want) {
+			t.Errorf("no %q in upload step log:\n%s", want, logLines(out.Log))
+		}
 	}
 }
 

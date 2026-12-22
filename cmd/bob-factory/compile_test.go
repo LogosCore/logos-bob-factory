@@ -106,6 +106,13 @@ func TestCompileWindows(t *testing.T) {
 		if !bytes.Contains(bin, minion) {
 			t.Fatalf("%s: the description is not baked in", platform)
 		}
+		mapBytes, nfuncs, err := windowsLinkMap("bob-test.exe", bin)
+		if err != nil {
+			t.Fatalf("%s: windowsLinkMap: %v", platform, err)
+		}
+		if nfuncs < 100 || !bytes.Contains(mapBytes, []byte("main.main")) {
+			t.Fatalf("%s: unexpected linkage map (%d funcs)", platform, nfuncs)
+		}
 	}
 	if _, err := compile(context.Background(), testMinionSrc, "windows-exe", "linux/amd64", minion, nil, "", io.Discard); err == nil {
 		t.Fatal("windows-exe compiled for linux/amd64")

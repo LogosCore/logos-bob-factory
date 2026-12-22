@@ -56,7 +56,16 @@ func recordOf(t *testing.T, req protocol.BuildRequest, st *factorytest.Store) pr
 		ConnectionDescriptions: []string{"behind the CDN"}, ErrorCodes: codes,
 		Warnings: []string{"a dummy minion, made to try the build flow end to end"},
 		Artifact: st.BuildArtifact("bob-5b0c4f6e.bin", "application/x-executable", bytes.Repeat([]byte{0x7f}, 3000)),
-		Files:    map[string]protocol.BuildFile{"badge-1": st.File("badge-1", "badge.png", "image/png", []byte{1, 2, 3})},
+		Sidecars: map[string]protocol.BuildSidecar{
+			"link.map": {
+				Filename:  "bob-5b0c4f6e.map",
+				Size:      1024,
+				SHA256:    strings.Repeat("cd", 32),
+				MediaType: "text/plain; charset=utf-8",
+				URL:       "/api/factory/builds/b/sidecars/link.map?expires=1&sig=sidecar-secret-link",
+			},
+		},
+		Files: map[string]protocol.BuildFile{"badge-1": st.File("badge-1", "badge.png", "image/png", []byte{1, 2, 3})},
 	}
 }
 
@@ -90,6 +99,7 @@ func TestBuildInfo(t *testing.T) {
 		"Finished          2026.11.22 10:00:15 UTC, took 14s",
 		"Built by          bob-1, BOB v0.47.0",
 		"Artifact          bob-5b0c4f6e.bin, 2.9 KiB, application/x-executable",
+		"Sidecar link.map  bob-5b0c4f6e.map, 1.0 KiB, text/plain; charset=utf-8 (SHA-256 " + strings.Repeat("cd", 32) + ")",
 		"Warning           a dummy minion",
 		"Greeting          hello from BOB",
 		"Kill date         2027-01-31T00:00:00Z",
