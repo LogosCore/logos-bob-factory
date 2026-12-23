@@ -176,7 +176,7 @@ func TestWebcamFails(t *testing.T) {
 	if _, task := runOp(t, opWebcam, protocol.Args{webcamFor: uint64(150)}); !task.ok {
 		t.Fatalf("for 150 ms: %q", task.err)
 	}
-	for _, args := range []protocol.Args{{webcamSize: "800x600"}, {webcamRate: "7"}, {webcamRate: "fast"}, {webcamQuality: uint64(5)}, {webcamQuality: uint64(99)}} {
+	for _, args := range []protocol.Args{{webcamSize: "bad"}, {webcamSize: "8x8"}, {webcamSize: "99999x480"}, {webcamRate: "7"}, {webcamRate: "fast"}, {webcamQuality: uint64(5)}, {webcamQuality: uint64(99)}} {
 		if _, task := runOp(t, opWebcam, args); task.ok || task.err == "" {
 			t.Fatalf("%v: ok %v, %q", args, task.ok, task.err)
 		}
@@ -189,8 +189,8 @@ func TestWebcamArgs(t *testing.T) {
 	if err != nil || w != 640 || h != 480 || fps != 10 || device != "" || q != 75 || stop != 0 {
 		t.Fatalf("defaults: %d %d %d %q %d %s %v", w, h, fps, device, q, stop, err)
 	}
-	w, h, fps, _, q, stop, err = webcamArgs(protocol.Args{webcamSize: "1920x1080", webcamRate: uint64(30), webcamQuality: uint64(50), webcamFor: uint64(2000)})
-	if err != nil || w != 1920 || h != 1080 || fps != 30 || q != 50 || stop != 2*time.Second {
+	w, h, fps, _, q, stop, err = webcamArgs(protocol.Args{webcamSize: "960x540", webcamRate: uint64(30), webcamQuality: uint64(50), webcamFor: uint64(2000)})
+	if err != nil || w != 960 || h != 540 || fps != 30 || q != 50 || stop != 2*time.Second {
 		t.Fatalf("asked: %d %d %d %d %s %v", w, h, fps, q, stop, err)
 	}
 }

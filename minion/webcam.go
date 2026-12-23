@@ -26,9 +26,12 @@ import (
 // pictures go as media items (media.go), every one a key frame: the oldest
 // dropped when the link does not carry them.
 
-// webcamSizes are the sizes a webcam task may ask for: the camera's
-// nearest is taken.
-var webcamSizes = []string{"320x240", "640x480", "1280x720", "1920x1080"}
+// webcamMinDim and webcamMaxDim bound the picture dimensions a webcam task may
+// ask for (WxH); the camera's nearest supported mode is taken.
+const (
+	webcamMinDim = 16
+	webcamMaxDim = 7680
+)
 
 // webcamRates are the frame rates a task may ask for, a second: the camera
 // gives its own, the pictures past the rate asked are dropped.
@@ -63,12 +66,12 @@ func webcamArgs(args protocol.Args) (w, h, fps int, device string, quality int, 
 	if s, ok := protocol.ArgString(args, webcamSize); ok && s != "" {
 		size = s
 	}
-	if !slices.Contains(webcamSizes, size) {
-		return 0, 0, 0, "", 0, 0, fmt.Errorf("size is one of %s", strings.Join(webcamSizes, ", "))
+	ws, hs, ok := strings.Cut(strings.ToLower(strings.TrimSpace(size)), "x")
+	w, wErr := strconv.Atoi(ws)
+	h, hErr := strconv.Atoi(hs)
+	if !ok || wErr != nil || hErr != nil || w < webcamMinDim || w > webcamMaxDim || h < webcamMinDim || h > webcamMaxDim {
+		return 0, 0, 0, "", 0, 0, fmt.Errorf("size must be WxH (%d..%d), e.g. 640x480", webcamMinDim, webcamMaxDim)
 	}
-	ws, hs, _ := strings.Cut(size, "x")
-	w, _ = strconv.Atoi(ws)
-	h, _ = strconv.Atoi(hs)
 	fps = 10
 	if n, ok, err := micNumber(args, webcamRate, "rate"); err != nil {
 		return 0, 0, 0, "", 0, 0, err
