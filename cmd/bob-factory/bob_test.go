@@ -24,9 +24,39 @@ import (
 func TestBuildDummyMinion(t *testing.T) {
 	t.Parallel()
 	st := factorytest.NewStore(t)
+	var (
+		scMu     sync.Mutex
+		sidecars = map[string][]byte{}
+	)
+	scSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		key := r.Header.Get(protocol.HeaderSidecarKey)
+		if key == "" {
+			http.Error(w, "missing sidecar key", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		scMu.Lock()
+		sidecars[key] = body
+		scMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(scSrv.Close)
+
 	badge := st.File("badge-1", "badge.png", "image/png", []byte("\x89PNG fake"))
 	req := coreRequest(t)
 	req.Artifact = protocol.ArtifactUpload{} // filled in by Build
+	req.Sidecars = &protocol.ArtifactUpload{
+		UploadURL: scSrv.URL + "/sidecars/" + req.BuildID,
+		MaxSize:   factorytest.MaxArtifactSize,
+	}
 	req.Files = map[string]protocol.BuildFile{badge.ID: badge}
 	req.Values["badge"] = badge.ID
 	// The exit codes core drew for the build: through factory-core's check of
@@ -40,8 +70,30 @@ func TestBuildDummyMinion(t *testing.T) {
 		res.Artifact.MediaType != "application/x-executable" {
 		t.Fatalf("result %+v (error %+v, log %s)", res, res.Error, res.Log)
 	}
-	if len(res.Sidecars) != 0 {
-		t.Fatalf("linux-elf build emitted unexpected sidecars: %+v", res.Sidecars)
+	sc, ok := res.Sidecars["link.map"]
+	if !ok {
+		t.Fatalf("expected link.map sidecar in linux-elf result, got %+v", res.Sidecars)
+	}
+	scMu.Lock()
+	mapBytes := sidecars["link.map"]
+	scMu.Unlock()
+	sum := sha256.Sum256(mapBytes)
+	if sc.Filename != "bob-5b0c4f6e.map" || sc.MediaType != "text/plain; charset=utf-8" ||
+		sc.Size != int64(len(mapBytes)) || sc.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("unexpected linux-elf link.map sidecar descriptor: %+v", sc)
+	}
+	mapText := string(mapBytes)
+	for _, want := range []string{
+		"Module:      bob-5b0c4f6e.bin",
+		"Format:      ELF",
+		"Machine:     x86-64 (EM_X86_64)",
+		".text",
+		".gopclntab",
+		"main.main",
+	} {
+		if !strings.Contains(mapText, want) {
+			t.Errorf("linux-elf link.map missing %q", want)
+		}
 	}
 	if res.Artifact.Format != protocol.FormatELF || res.Artifact.Platform != "linux/amd64" {
 		t.Fatalf("artifact format/platform = %q/%q, want elf/linux/amd64", res.Artifact.Format, res.Artifact.Platform)

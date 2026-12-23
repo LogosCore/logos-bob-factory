@@ -831,24 +831,22 @@ func (b *bob) Build(ctx context.Context, job *factory.Job) (factory.Result, erro
 	}
 	job.Logf("uploaded %s", name)
 
-	if req.Target == "windows-exe" {
-		mapName := "bob-" + req.BuildID[:8] + ".map"
-		mapBytes, nfuncs, err := windowsLinkMap(name, bin)
-		if err != nil {
-			job.Logf("linkage map failed: %v", err)
-			return factory.Result{}, factory.Fail("link_map_failed", "could not extract Windows PE linkage map")
+	mapName := "bob-" + req.BuildID[:8] + ".map"
+	mapBytes, nfuncs, err := buildLinkMap(name, bin)
+	if err != nil {
+		job.Logf("linkage map failed: %v", err)
+		return factory.Result{}, factory.Fail("link_map_failed", "could not extract linkage map")
+	}
+	if req.Sidecars != nil && req.Sidecars.UploadURL != "" {
+		mapSum := sha256.Sum256(mapBytes)
+		job.Step(stepUpload.ID, "uploading "+mapName)
+		job.Logf("uploading sidecar %s (%s): %d bytes, %d functions, SHA-256 %x",
+			linkMapSidecarKey, mapName, len(mapBytes), nfuncs, mapSum)
+		if err := job.UploadSidecar(ctx, linkMapSidecarKey, mapName, linkMapMediaType, bytes.NewReader(mapBytes)); err != nil {
+			job.Logf("the sidecar upload failed: %v", err)
+			return factory.Result{}, err
 		}
-		if req.Sidecars != nil && req.Sidecars.UploadURL != "" {
-			mapSum := sha256.Sum256(mapBytes)
-			job.Step(stepUpload.ID, "uploading "+mapName)
-			job.Logf("uploading sidecar %s (%s): %d bytes, %d functions, SHA-256 %x",
-				linkMapSidecarKey, mapName, len(mapBytes), nfuncs, mapSum)
-			if err := job.UploadSidecar(ctx, linkMapSidecarKey, mapName, linkMapMediaType, bytes.NewReader(mapBytes)); err != nil {
-				job.Logf("the sidecar upload failed: %v", err)
-				return factory.Result{}, err
-			}
-			job.Logf("uploaded sidecar %s (%s)", linkMapSidecarKey, mapName)
-		}
+		job.Logf("uploaded sidecar %s (%s)", linkMapSidecarKey, mapName)
 	}
 
 	var traits []string

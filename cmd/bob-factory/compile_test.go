@@ -58,6 +58,13 @@ func TestCompile(t *testing.T) {
 		if err != nil || f.Machine != machine || f.Type != elf.ET_EXEC {
 			t.Fatalf("%s: elf %v, %v", platform, f, err)
 		}
+		mapBytes, nfuncs, err := buildLinkMap("bob-test.bin", bin)
+		if err != nil {
+			t.Fatalf("%s: buildLinkMap: %v", platform, err)
+		}
+		if nfuncs < 100 || !bytes.Contains(mapBytes, []byte("Format:      ELF")) || !bytes.Contains(mapBytes, []byte("main.main")) {
+			t.Fatalf("%s: unexpected ELF linkage map (%d funcs)", platform, nfuncs)
+		}
 		if platform == "linux/amd64" && runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 			if out := run(t, bin); !bytes.Equal(out, minion) {
 				t.Fatalf("printed %q, want %q", out, minion)
@@ -106,12 +113,12 @@ func TestCompileWindows(t *testing.T) {
 		if !bytes.Contains(bin, minion) {
 			t.Fatalf("%s: the description is not baked in", platform)
 		}
-		mapBytes, nfuncs, err := windowsLinkMap("bob-test.exe", bin)
+		mapBytes, nfuncs, err := buildLinkMap("bob-test.exe", bin)
 		if err != nil {
-			t.Fatalf("%s: windowsLinkMap: %v", platform, err)
+			t.Fatalf("%s: buildLinkMap: %v", platform, err)
 		}
-		if nfuncs < 100 || !bytes.Contains(mapBytes, []byte("main.main")) {
-			t.Fatalf("%s: unexpected linkage map (%d funcs)", platform, nfuncs)
+		if nfuncs < 100 || !bytes.Contains(mapBytes, []byte("Format:      PE")) || !bytes.Contains(mapBytes, []byte("main.main")) {
+			t.Fatalf("%s: unexpected PE linkage map (%d funcs)", platform, nfuncs)
 		}
 	}
 	if _, err := compile(context.Background(), testMinionSrc, "windows-exe", "linux/amd64", minion, nil, "", io.Discard); err == nil {
@@ -132,6 +139,9 @@ func TestCompileARM(t *testing.T) {
 	if f, err := elf.NewFile(bytes.NewReader(bin)); err != nil || f.Machine != elf.EM_AARCH64 {
 		t.Fatalf("linux/arm64: elf %v, %v", f, err)
 	}
+	if mapBytes, nfuncs, err := buildLinkMap("bob-arm64.bin", bin); err != nil || nfuncs < 100 || !bytes.Contains(mapBytes, []byte("AArch64 (EM_AARCH64)")) {
+		t.Fatalf("linux/arm64: buildLinkMap: err=%v funcs=%d", err, nfuncs)
+	}
 	for goarm, want := range map[string]string{"5": "5", "6": "6", "": "7"} {
 		var lines []string
 		l := &lineLog{logf: func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }}
@@ -142,6 +152,11 @@ func TestCompileARM(t *testing.T) {
 		l.Flush()
 		if f, err := elf.NewFile(bytes.NewReader(bin)); err != nil || f.Machine != elf.EM_ARM {
 			t.Fatalf("linux/arm: elf %v, %v", f, err)
+		}
+		if goarm == "" {
+			if mapBytes, nfuncs, err := buildLinkMap("bob-arm.bin", bin); err != nil || nfuncs < 100 || !bytes.Contains(mapBytes, []byte("ARM (EM_ARM)")) {
+				t.Fatalf("linux/arm: buildLinkMap: err=%v funcs=%d", err, nfuncs)
+			}
 		}
 		info, err := buildinfo.Read(bytes.NewReader(bin))
 		if err != nil {
