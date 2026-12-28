@@ -1,0 +1,269 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+
+	"github.com/logoscore/logos-golang-factory-core/pkg/factory"
+	"github.com/logoscore/logos-golang-protocol/protocol"
+)
+
+const maxMassDownloadListBytes = 2 << 20 // 2 MiB
+
+var massDownloadExtensionPresets = map[string][]string{
+	"documents": {
+		".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+		".odt", ".ods", ".odp", ".rtf", ".txt", ".csv", ".tsv", ".md",
+	},
+	"credentials": {
+		".kdbx", ".kdb", ".key", ".pem", ".pfx", ".p12", ".ppk",
+		".rdp", ".ovpn", ".jks", ".keystore", ".env", ".netrc", ".pgpass",
+	},
+	"configs": {
+		".conf", ".cfg", ".ini", ".yaml", ".yml", ".json", ".xml",
+		".toml", ".properties", ".config", ".ps1", ".bat", ".cmd", ".sh",
+	},
+	"databases": {
+		".sql", ".sqlite", ".sqlite3", ".db", ".mdb", ".accdb", ".bak", ".dump",
+	},
+	"archives": {
+		".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz",
+	},
+	"mail": {
+		".pst", ".ost", ".eml", ".msg", ".mbox",
+	},
+	"source": {
+		".go", ".py", ".js", ".ts", ".tsx", ".java", ".cs", ".cpp", ".c", ".h", ".rb", ".php", ".rs",
+	},
+}
+
+func preprocessMassDownload(ctx context.Context, call factory.PreprocessCall) (factory.PreprocessResult, error) {
+	mode, _ := protocol.ArgString(call.Args, "mode")
+	if mode == "" {
+		mode = "walk"
+	}
+
+	wireArgs := make(map[string]any)
+	if maxRate, ok := protocol.ArgInt(call.Args, protocol.ParamMaxRate); ok && maxRate > 0 {
+		wireArgs[protocol.ParamMaxRate] = maxRate
+	}
+	if cred, ok := protocol.ArgString(call.Args, protocol.ParamCredential); ok && cred != "" {
+		wireArgs[protocol.ParamCredential] = cred
+	}
+
+	switch mode {
+	case "walk":
+		path, _ := protocol.ArgString(call.Args, "path")
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return factory.PreprocessResult{}, errors.New("root folder path is required in walk mode")
+		}
+		wireArgs["path"] = path
+		presets, _ := protocol.ArgStrings(call.Args, "extension_presets")
+		extraRaw, _ := protocol.ArgString(call.Args, "extensions")
+		extraExts := strings.Split(extraRaw, ",")
+		if merged := mergeMassDownloadExtensions(presets, extraExts); len(merged) > 0 {
+			wireArgs["extensions"] = merged
+		}
+		if maxDays, ok := protocol.ArgInt(call.Args, "max_days"); ok && maxDays > 0 {
+			wireArgs["max_days"] = maxDays
+		}
+		if maxSize, ok := protocol.ArgInt(call.Args, "max_size"); ok && maxSize > 0 {
+			wireArgs["max_size"] = maxSize
+		}
+		return factory.PreprocessResult{Args: wireArgs}, nil
+
+	case "list":
+		file, hasFile := call.File("file_list")
+		if !hasFile {
+			return factory.PreprocessResult{}, errors.New("file list upload is required in list mode")
+		}
+		raw, err := call.ReadFile(ctx, file)
+		if err != nil {
+			return factory.PreprocessResult{}, fmt.Errorf("read file list: %w", err)
+		}
+		if len(raw) == 0 {
+			return factory.PreprocessResult{}, errors.New("file list is empty")
+		}
+		if len(raw) > maxMassDownloadListBytes {
+			return factory.PreprocessResult{}, fmt.Errorf("file list is %d bytes, max is %d", len(raw), maxMassDownloadListBytes)
+		}
+		paths, err := parseMassDownloadFileList(raw, file.Name)
+		if err != nil {
+			return factory.PreprocessResult{}, err
+		}
+		wireArgs["paths"] = paths
+		return factory.PreprocessResult{Args: wireArgs}, nil
+
+	default:
+		return factory.PreprocessResult{}, fmt.Errorf("unsupported mode %q", mode)
+	}
+}
+
+// parseMassDownloadFileList extracts deduplicated file paths from a CSV/TSV
+// exported by the file browser or a plain text file with one path per line.
+func parseMassDownloadFileList(raw []byte, filename string) ([]string, error) {
+	// Strip UTF-8 BOM if present.
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
+
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(filename)))
+	firstLine := firstNonEmptyLine(raw)
+	if firstLine == "" {
+		return nil, errors.New("file list contains no file paths")
+	}
+
+	var (
+		paths []string
+		err   error
+	)
+	switch {
+	case ext == ".tsv":
+		paths, err = parseDelimitedFileList(raw, '\t')
+	case ext == ".csv":
+		paths, err = parseDelimitedFileList(raw, ',')
+	case strings.ContainsRune(firstLine, '\t'):
+		paths, err = parseDelimitedFileList(raw, '\t')
+	case looksLikeCSVHeader(firstLine):
+		paths, err = parseDelimitedFileList(raw, ',')
+	default:
+		paths = parsePlainTextFileList(raw)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("parse file list: %w", err)
+	}
+
+	deduped := make([]string, 0, len(paths))
+	seen := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		deduped = append(deduped, p)
+	}
+	if len(deduped) == 0 {
+		return nil, errors.New("file list contains no file paths")
+	}
+	return deduped, nil
+}
+
+func firstNonEmptyLine(raw []byte) string {
+	for _, line := range bytes.Split(raw, []byte{'\n'}) {
+		s := strings.TrimSpace(strings.TrimRight(string(line), "\r"))
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func looksLikeCSVHeader(line string) bool {
+	if !strings.ContainsRune(line, ',') {
+		return false
+	}
+	r := csv.NewReader(strings.NewReader(line))
+	r.LazyQuotes = true
+	cols, err := r.Read()
+	if err != nil || len(cols) < 2 {
+		return false
+	}
+	for _, col := range cols {
+		if strings.EqualFold(strings.TrimSpace(col), "path") {
+			return true
+		}
+	}
+	return false
+}
+
+func parseDelimitedFileList(raw []byte, comma rune) ([]string, error) {
+	r := csv.NewReader(bytes.NewReader(raw))
+	r.Comma = comma
+	r.FieldsPerRecord = -1
+	r.LazyQuotes = true
+
+	pathCol := 0
+	first := true
+	var out []string
+	for {
+		rec, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(rec) == 0 {
+			continue
+		}
+		if first {
+			first = false
+			if idx := findPathColumn(rec); idx >= 0 {
+				pathCol = idx
+				continue
+			}
+		}
+		if pathCol >= len(rec) {
+			continue
+		}
+		if p := strings.TrimSpace(rec[pathCol]); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func findPathColumn(header []string) int {
+	for i, col := range header {
+		if strings.EqualFold(strings.TrimSpace(col), "path") {
+			return i
+		}
+	}
+	return -1
+}
+
+func parsePlainTextFileList(raw []byte) []string {
+	lines := strings.Split(string(raw), "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		p := strings.TrimSpace(strings.TrimRight(line, "\r"))
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func mergeMassDownloadExtensions(presets, extra []string) []string {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(raw string) {
+		s := strings.ToLower(strings.TrimSpace(raw))
+		if s == "" {
+			return
+		}
+		if !strings.HasPrefix(s, ".") {
+			s = "." + s
+		}
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	for _, preset := range presets {
+		for _, ext := range massDownloadExtensionPresets[strings.ToLower(strings.TrimSpace(preset))] {
+			add(ext)
+		}
+	}
+	for _, ext := range extra {
+		add(ext)
+	}
+	return out
+}

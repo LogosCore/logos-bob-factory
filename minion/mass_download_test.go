@@ -160,3 +160,31 @@ func TestMassDownloadFiltersAndErrors(t *testing.T) {
 		t.Fatalf("unexpected walk counters: %+v", last)
 	}
 }
+
+func TestMassDownloadListMode(t *testing.T) {
+	root := t.TempDir()
+	f1 := filepath.Join(root, "a.txt")
+	f2 := filepath.Join(root, "b.bin")
+	missing := filepath.Join(root, "does-not-exist.txt")
+	if err := os.WriteFile(f1, []byte("alpha"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f2, []byte("beta-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	files, last, ok := runMassDownload(t, protocol.Args{
+		massDownloadPaths: []any{f1, missing, root, f2},
+	}, "")
+
+	if !ok {
+		t.Fatalf("expected task ok, got failed; last=%+v", last)
+	}
+	if len(files) != 2 || string(files[f1]) != "alpha" || string(files[f2]) != "beta-bytes" {
+		t.Fatalf("unexpected downloaded files: %v", files)
+	}
+	if last.Entries != 4 || last.Matched != 4 || last.Downloaded != 2 || last.Failed != 2 ||
+		last.Bytes != uint64(len("alpha")+len("beta-bytes")) || last.Current != "" {
+		t.Fatalf("unexpected list progress: %+v", last)
+	}
+}

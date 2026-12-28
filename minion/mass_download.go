@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,19 @@ import (
 // (shared max_rate bucket when set); per-file read or transfer errors are
 // counted under Failed without aborting the rest of the walk.
 func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) {
+	maxRate, _ := protocol.ArgInt(args, massDownloadMaxRate)
+	cred, err := protocol.ArgCredential(args, massDownloadCredential)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+	bucket := newRateBucket(maxRate, time.Now())
+
+	if paths, _ := protocol.ArgStrings(args, massDownloadPaths); len(paths) > 0 {
+		r.massDownloadList(ctx, t, paths, bucket, cred)
+		return
+	}
+
 	path, _ := protocol.ArgString(args, massDownloadPath)
 	if path == "" {
 		r.end(t, false, nil, "no path")
@@ -25,18 +39,11 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 	exts := normalizeExtensions(rawExts)
 	maxDays, _ := protocol.ArgInt(args, massDownloadMaxDays)
 	maxSize, _ := protocol.ArgInt(args, massDownloadMaxSize)
-	maxRate, _ := protocol.ArgInt(args, massDownloadMaxRate)
-	cred, err := protocol.ArgCredential(args, massDownloadCredential)
-	if err != nil {
-		r.end(t, false, nil, err.Error())
-		return
-	}
 
 	var cutoff time.Time
 	if maxDays > 0 {
 		cutoff = time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
 	}
-	bucket := newRateBucket(maxRate, time.Now())
 
 	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
 		r.smbMassDownload(ctx, t, u, exts, cutoff, maxDays > 0, maxSize, bucket, cred)
@@ -59,6 +66,106 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 	}
 
 	r.massDownloadLocalQueue(ctx, t, root, []string{root}, exts, cutoff, maxDays > 0, maxSize, bucket, 0, 0)
+}
+
+// massDownloadList downloads an explicit list of local and/or SMB file paths,
+// reusing one SMB2 session per host and sharing the task's rate bucket.
+func (r *runner) massDownloadList(ctx context.Context, t *task, paths []string, bucket *rateBucket, cred *protocol.Credential) {
+	smbClients := make(map[string]*smbClient)
+	smbFailedHost := make(map[string]bool)
+	defer func() {
+		for _, cli := range smbClients {
+			cli.close()
+		}
+	}()
+
+	m := protocol.MassFileDownload{
+		Root:    fmt.Sprintf("file list (%d paths)", len(paths)),
+		Entries: uint64(len(paths)),
+	}
+	reported := time.Now()
+	report := func(force bool) {
+		if force || time.Since(reported) >= walkReport {
+			r.write(t, nil, m)
+			reported = time.Now()
+		}
+	}
+
+	for _, raw := range paths {
+		if ctx.Err() != nil {
+			m.Current = ""
+			r.write(t, nil, m)
+			r.end(t, false, nil, "cancelled")
+			return
+		}
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		m.Matched++
+		m.Current = p
+		report(false)
+
+		var (
+			size   uint64
+			failed string
+		)
+		if u, ok := parseUNCPath(p); ok && !useAmbientWindowsShareFS(u, cred) {
+			if u.Share == "" || u.Rel == "" {
+				failed = u.Full + " is not a file"
+			} else {
+				hostKey := strings.ToLower(u.Host)
+				if smbFailedHost[hostKey] {
+					failed = "smb host unavailable"
+				} else {
+					cli, ok := smbClients[hostKey]
+					if !ok {
+						var err error
+						cli, err = openSMB(ctx, r, t, u.Host, cred)
+						if err != nil {
+							smbFailedHost[hostKey] = true
+							failed = err.Error()
+						} else {
+							smbClients[hostKey] = cli
+						}
+					}
+					if failed == "" {
+						sh, err := cli.mount(u.Share)
+						if err != nil {
+							failed = err.Error()
+						} else {
+							size, failed = r.sendSMBMatchedFile(ctx, t, sh, u.Rel, u.Full, bucket)
+						}
+					}
+				}
+			}
+		} else {
+			abs, err := hostPath(p)
+			if err != nil {
+				failed = err.Error()
+			} else {
+				size, failed = r.sendMassFile(ctx, t, abs, bucket)
+			}
+		}
+
+		if ctx.Err() != nil {
+			m.Current = ""
+			r.write(t, nil, m)
+			r.end(t, false, nil, "cancelled")
+			return
+		}
+		if failed != "" {
+			m.Failed++
+		} else {
+			m.Downloaded++
+			m.Bytes += size
+		}
+		report(false)
+	}
+
+	m.Current = ""
+	r.write(t, nil, m)
+	r.end(t, true, nil, "")
 }
 
 func (r *runner) massDownloadLocalQueue(ctx context.Context, t *task, root string, initial []string, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, initFolders, initEntries uint64) {

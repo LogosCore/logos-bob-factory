@@ -26,7 +26,8 @@ var ansiCSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 
 var (
 	preprocessors = map[string]factory.Preprocessor{
-		"run_script": factory.PreprocessorFunc(preprocessRunScript),
+		"run_script":    factory.PreprocessorFunc(preprocessRunScript),
+		"mass_download": factory.PreprocessorFunc(preprocessMassDownload),
 	}
 	postprocessors = map[string]factory.Postprocessor{
 		"run_script":    factory.PostprocessorFunc(postprocessRunScript),
