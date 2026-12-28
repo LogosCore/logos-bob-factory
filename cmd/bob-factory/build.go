@@ -181,7 +181,7 @@ var buildSchema = protocol.BuildSchema{
 		{ID: "exit", Op: 2, Label: "Exit", Required: true, Description: "Stops the minion for good."},
 		{ID: "hello", Op: 3, Label: "Say hello", Default: true, Description: "Answers with the build's greeting."},
 		{
-			ID: "ls", Op: 4, Label: "List a directory", Default: true,
+			ID: "ls", Op: 4, Label: "List a directory", Default: true, Postprocess: true,
 			Result: protocol.ResultDirListing, Action: protocol.ActionListDir,
 			Params: []protocol.FieldSpec{
 				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Default: ".", Order: 1},
@@ -189,7 +189,7 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
-			ID: "download", Op: 5, Label: "Download a file",
+			ID: "download", Op: 5, Label: "Download a file", Postprocess: true,
 			Description: "Sends a file from the minion's host to core.",
 			Result:      protocol.ResultFileDownload, Action: protocol.ActionDownloadFile,
 			Params: []protocol.FieldSpec{
@@ -211,7 +211,7 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
-			ID: "upload", Op: 7, Label: "Upload a file",
+			ID: "upload", Op: 7, Label: "Upload a file", Postprocess: true,
 			Description: "Puts a file from core on the minion's host.",
 			Result:      protocol.ResultFileUpload, Action: protocol.ActionUploadFile,
 			Params: []protocol.FieldSpec{
@@ -226,7 +226,7 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
-			ID: "stream_upload", Op: 8, Label: "Stream a file up",
+			ID: "stream_upload", Op: 8, Label: "Stream a file up", Postprocess: true,
 			Description: "Puts a file of any size on the minion's host, streamed as it is uploaded; core keeps none of it.",
 			Result:      protocol.ResultFileUpload, Action: protocol.ActionUploadStream,
 			Params: []protocol.FieldSpec{
@@ -242,7 +242,7 @@ var buildSchema = protocol.BuildSchema{
 			},
 		},
 		{
-			ID: "rm", Op: 9, Label: "Delete a file or folder",
+			ID: "rm", Op: 9, Label: "Delete a file or folder", Postprocess: true,
 			Description: "Removes a file, a link (not what it points to) or a folder on the minion's host; never a filesystem's root.",
 			Action:      protocol.ActionDeletePath,
 			Params: []protocol.FieldSpec{

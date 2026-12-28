@@ -69,7 +69,7 @@ func ambientListShares(host string) ([]smbShareInfo, error) {
 		defer func() { _, _, _ = procNetApiBufferFree.Call(uintptr(unsafe.Pointer(buf))) }()
 	}
 	if r0 != 0 {
-		return nil, fmt.Errorf("NetShareEnum \\%s: error %d", host, r0)
+		return nil, fmt.Errorf(`NetShareEnum \\%s: %w (error %d)`, host, syscall.Errno(r0), r0)
 	}
 	items := unsafe.Slice(buf, entries)
 	out := make([]smbShareInfo, 0, len(items))

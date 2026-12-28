@@ -29,7 +29,12 @@ var (
 		"run_script": factory.PreprocessorFunc(preprocessRunScript),
 	}
 	postprocessors = map[string]factory.Postprocessor{
-		"run_script": factory.PostprocessorFunc(postprocessRunScript),
+		"run_script":    factory.PostprocessorFunc(postprocessRunScript),
+		"ls":            factory.PostprocessorFunc(postprocessFileCommand),
+		"download":      factory.PostprocessorFunc(postprocessFileCommand),
+		"upload":        factory.PostprocessorFunc(postprocessFileCommand),
+		"stream_upload": factory.PostprocessorFunc(postprocessFileCommand),
+		"rm":            factory.PostprocessorFunc(postprocessFileCommand),
 	}
 )
 
