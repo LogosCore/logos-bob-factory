@@ -74,6 +74,18 @@ func humanizeFileError(args map[string]any, raw string) string {
 
 	// 3. SMB2 / NTSTATUS & Windows authentication and share errors.
 	switch {
+	case strings.Contains(low, "krb_ap_err_tkt_expired"), strings.Contains(low, "ticket expired"):
+		return fmt.Sprintf("Kerberos authentication failed for %s: the ticket has expired.", hostOrPath(uncHost, targetDisplay(targetPath, "")))
+
+	case strings.Contains(low, "kdc_err_s_principal_unknown"), strings.Contains(low, "server not found in kerberos database"):
+		return fmt.Sprintf("Kerberos authentication failed for %s: SPN cifs/%s was not found in the KDC (try using the server's FQDN instead of its IP).", hostOrPath(uncHost, targetDisplay(targetPath, "")), uncHost)
+
+	case strings.Contains(low, "krb_ap_err_skew"), strings.Contains(low, "clock skew"):
+		return fmt.Sprintf("Kerberos authentication failed for %s: clock skew between this host and the KDC is too great.", hostOrPath(uncHost, targetDisplay(targetPath, "")))
+
+	case strings.Contains(low, "could not find kdc"), strings.Contains(low, "error getting kdc"), strings.Contains(low, "no kdc"):
+		return fmt.Sprintf("Kerberos authentication failed for %s: could not locate a KDC via DNS SRV for the ticket's realm.", hostOrPath(uncHost, targetDisplay(targetPath, "")))
+
 	case strings.Contains(low, "status_logon_failure"), strings.Contains(low, "logon failure"),
 		strings.Contains(low, "the specified network password is not correct"):
 		return fmt.Sprintf("Authentication failed for %s: invalid username, password, or NTLM hash.", hostOrPath(uncHost, targetDisplay(targetPath, "")))

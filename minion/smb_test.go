@@ -2,10 +2,17 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/hex"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/cloudsoda/go-smb2"
+	"github.com/jcmturner/gofork/encoding/asn1"
+	"github.com/jcmturner/gokrb5/v8/asn1tools"
+	"github.com/jcmturner/gokrb5/v8/messages"
+	"github.com/jcmturner/gokrb5/v8/types"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
@@ -160,5 +167,109 @@ func TestSMBShareDirEntriesAndTaskIdentity(t *testing.T) {
 	}
 	if idIdx < 0 || resIdx < 0 || idIdx >= resIdx {
 		t.Fatalf("expected IdentityItem before ResultItem, got idIdx=%d resIdx=%d items=%+v", idIdx, resIdx, items)
+	}
+}
+
+func makeSyntheticKirbi(t *testing.T, realm, user string, serverParts []string) []byte {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Second)
+	encPart := messages.EncKrbCredPart{
+		TicketInfo: []messages.KrbCredInfo{{
+			Key:       types.EncryptionKey{KeyType: 18, KeyValue: bytes.Repeat([]byte{0xab}, 32)},
+			PRealm:    realm,
+			PName:     types.PrincipalName{NameType: 1, NameString: []string{user}},
+			Flags:     types.NewKrbFlags(),
+			AuthTime:  now,
+			StartTime: now,
+			EndTime:   now.Add(10 * time.Hour),
+			RenewTill: now.Add(24 * time.Hour),
+			SRealm:    realm,
+			SName:     types.PrincipalName{NameType: 2, NameString: serverParts},
+		}},
+	}
+	encBytes, err := asn1.Marshal(encPart)
+	if err != nil {
+		t.Fatalf("marshal EncKrbCredPart: %v", err)
+	}
+	encBytes = asn1tools.AddASNAppTag(encBytes, 29)
+	tkt := messages.Ticket{
+		TktVNO: 5,
+		Realm:  realm,
+		SName:  types.PrincipalName{NameType: 2, NameString: serverParts},
+		EncPart: types.EncryptedData{
+			EType:  18,
+			Cipher: bytes.Repeat([]byte{0xcd}, 48),
+		},
+	}
+	tktBytes, err := tkt.Marshal()
+	if err != nil {
+		t.Fatalf("marshal Ticket: %v", err)
+	}
+	type wireKRBCred struct {
+		PVNO    int                 `asn1:"explicit,tag:0"`
+		MsgType int                 `asn1:"explicit,tag:1"`
+		Tickets []asn1.RawValue     `asn1:"explicit,tag:2"`
+		EncPart types.EncryptedData `asn1:"explicit,tag:3"`
+	}
+	raw, err := asn1.Marshal(wireKRBCred{
+		PVNO:    5,
+		MsgType: 22,
+		Tickets: []asn1.RawValue{{FullBytes: tktBytes}},
+		EncPart: types.EncryptedData{
+			EType:  0,
+			Cipher: encBytes,
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal KRBCred: %v", err)
+	}
+	return asn1tools.AddASNAppTag(raw, 22)
+}
+
+func TestSMBKerberosTicketKirbiAndCCache(t *testing.T) {
+	// 1. TGT .kirbi (base64-encoded): TargetSPN uses cifs/<host>.
+	tgtKirbi := makeSyntheticKirbi(t, "CORP.LOCAL", "alice", []string{"krbtgt", "CORP.LOCAL"})
+	init, display, realm, cleanup, err := buildSMBInitiator("filesrv.corp.local", &protocol.Credential{
+		ID:     "cred-tgt",
+		Type:   protocol.CredentialTypeTicket,
+		Ticket: base64.StdEncoding.EncodeToString(tgtKirbi),
+	})
+	if err != nil {
+		t.Fatalf("buildSMBInitiator TGT kirbi: %v", err)
+	}
+	defer cleanup()
+	kinit, ok := init.(*smb2.Krb5Initiator)
+	if !ok {
+		t.Fatalf("expected *smb2.Krb5Initiator, got %T", init)
+	}
+	if kinit.TargetSPN != "cifs/filesrv.corp.local" || display != `CORP.LOCAL\alice` || realm != "CORP.LOCAL" {
+		t.Fatalf("TGT initiator: spn=%q display=%q realm=%q", kinit.TargetSPN, display, realm)
+	}
+
+	// 2. CIFS TGS .kirbi (raw bytes) when dialing by IP: reuses TGS's SPN.
+	tgsKirbi := makeSyntheticKirbi(t, "CORP.LOCAL", "svc_backup", []string{"cifs", "filesrv.corp.local"})
+	init2, display2, realm2, cleanup2, err := buildSMBInitiator("10.10.10.2", &protocol.Credential{
+		ID:     "cred-tgs",
+		Type:   protocol.CredentialTypeTicket,
+		Ticket: string(tgsKirbi),
+	})
+	if err != nil {
+		t.Fatalf("buildSMBInitiator TGS kirbi: %v", err)
+	}
+	defer cleanup2()
+	kinit2, ok := init2.(*smb2.Krb5Initiator)
+	if !ok {
+		t.Fatalf("expected *smb2.Krb5Initiator, got %T", init2)
+	}
+	if kinit2.TargetSPN != "cifs/filesrv.corp.local" || display2 != `CORP.LOCAL\svc_backup` || realm2 != "CORP.LOCAL" {
+		t.Fatalf("TGS initiator: spn=%q display=%q realm=%q", kinit2.TargetSPN, display2, realm2)
+	}
+
+	// 3. Invalid ticket data returns a clear error.
+	if _, _, _, _, err := buildSMBInitiator("filesrv", &protocol.Credential{
+		Type:   protocol.CredentialTypeTicket,
+		Ticket: "not-a-ticket",
+	}); err == nil {
+		t.Fatal("expected error for invalid ticket")
 	}
 }

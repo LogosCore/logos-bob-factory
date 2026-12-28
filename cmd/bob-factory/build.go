@@ -992,7 +992,7 @@ var artifactKinds = map[string]struct{ ext, mediaType string }{
 func smbCredentialParam(num, order int) protocol.FieldSpec {
 	return protocol.FieldSpec{
 		Key: protocol.ParamCredential, Num: num, Type: protocol.FieldCredential, Label: "Network share credential",
-		Accept: []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash}, Order: order,
-		Description: "Optional credential for accessing an unmounted SMB share (\\\\host\\share\\...).",
+		Accept: []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash, protocol.CredentialTypeTicket}, Order: order,
+		Description: "Optional credential (plaintext, NT hash, or Kerberos ticket) for accessing an unmounted SMB share (\\\\host\\share\\...).",
 	}
 }

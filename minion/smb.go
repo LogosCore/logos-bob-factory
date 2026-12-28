@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
@@ -127,32 +127,51 @@ func decodeNTHash(raw string) ([]byte, error) {
 	return b, nil
 }
 
+func buildSMBInitiator(host string, cred *protocol.Credential) (smb2.Initiator, string, string, func(), error) {
+	if cred != nil && cred.Type == protocol.CredentialTypeTicket {
+		return buildKrb5Initiator(host, cred)
+	}
+	init, display, domain, err := parseSMBCredential(cred)
+	if err != nil {
+		return nil, "", "", nil, err
+	}
+	return init, display, domain, nil, nil
+}
+
 type smbClient struct {
 	conn    net.Conn
 	session *smb2.Session
 	shares  map[string]*smb2.Share
+	cleanup func()
 }
 
 func openSMB(ctx context.Context, r *runner, t *task, host string, cred *protocol.Credential) (*smbClient, error) {
-	init, display, domain, err := parseSMBCredential(cred)
+	init, display, domain, cleanup, err := buildSMBInitiator(host, cred)
 	if err != nil {
 		return nil, err
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", net.JoinHostPort(host, "445"))
+	addr := net.JoinHostPort(host, "445")
+	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", addr)
 	if err != nil {
+		if cleanup != nil {
+			cleanup()
+		}
 		return nil, err
 	}
-	sess, err := (&smb2.Dialer{Initiator: init}).DialContext(dialCtx, conn)
+	sess, err := (&smb2.Dialer{Initiator: init}).DialConn(dialCtx, conn, addr)
 	if err != nil {
 		_ = conn.Close()
+		if cleanup != nil {
+			cleanup()
+		}
 		return nil, err
 	}
 	if cred != nil && display != "" {
 		r.taskIdentity(t, display, domain, cred.ID)
 	}
-	return &smbClient{conn: conn, session: sess, shares: map[string]*smb2.Share{}}, nil
+	return &smbClient{conn: conn, session: sess, shares: map[string]*smb2.Share{}, cleanup: cleanup}, nil
 }
 
 func (c *smbClient) mount(share string) (*smb2.Share, error) {
@@ -195,6 +214,9 @@ func (c *smbClient) close() {
 	}
 	if c.conn != nil {
 		_ = c.conn.Close()
+	}
+	if c.cleanup != nil {
+		c.cleanup()
 	}
 }
 
