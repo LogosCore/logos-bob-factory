@@ -960,6 +960,8 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.rm(t, ti.Args)
 	case opWalk:
 		r.walk(ctx, t, ti.Args)
+	case opMassDownload:
+		r.massDownload(ctx, t, ti.Args)
 	case opShell:
 		r.shell(ctx, t, ti.Args)
 	case opRunScript:

@@ -731,6 +731,23 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "user", Num: 3, Type: protocol.FieldString, Label: "User (for HKCU)", Default: "", Order: 3},
 			},
 		},
+		{
+			ID: "mass_download", Op: 49, Label: "Mass download files",
+			Description: "Walks a directory and downloads every regular file matching the filter to core; links are not followed.",
+			Result:      protocol.ResultMassFileDownload,
+			Params: []protocol.FieldSpec{
+				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Root folder", Required: true, Order: 1,
+					Description: "Directory to start walking from."},
+				{Key: "extensions", Num: 2, Type: protocol.FieldStringList, Label: "Extensions", Default: []any{}, Order: 2,
+					Description: "File extensions to match (e.g. pdf, .docx, txt); empty matches all extensions."},
+				{Key: "max_days", Num: 3, Type: protocol.FieldInt, Label: "Max age (days)", Min: 0, Default: 0, Order: 3,
+					Description: "Only files modified within this many days; 0 for no limit."},
+				{Key: "max_size", Num: 4, Type: protocol.FieldBytes, Label: "Max file size", Min: 0, Default: 0, Order: 4,
+					Description: "Skip files larger than this; 0 for no limit."},
+				{Key: protocol.ParamMaxRate, Num: 5, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 5,
+					Description: "The most files move, bytes a second; 0 for no cap."},
+			},
+		},
 	},
 	// What BOB runs itself, never a minion, in every session of its builds
 	// (factory_commands.go): no build picks one, and adding one needs no new

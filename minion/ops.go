@@ -86,6 +86,8 @@ const (
 	opRegDeleteKey   = 46
 	opRegSetValue    = 47
 	opRegDeleteValue = 48
+	// opMassDownload walks a directory and downloads matching files (mass_download.go).
+	opMassDownload = 49
 )
 
 // Params, by command.
@@ -259,4 +261,10 @@ const (
 	regDeleteValuePath = 1
 	regDeleteValueName = 2
 	regDeleteValueUser = 3
+
+	massDownloadPath       = 1
+	massDownloadExtensions = 2
+	massDownloadMaxDays    = 3
+	massDownloadMaxSize    = 4
+	massDownloadMaxRate    = 5
 )
