@@ -35,6 +35,15 @@ func (r *runner) walk(ctx context.Context, t *task, args protocol.Args) {
 	most, _ := protocol.ArgInt(args, walkMaxFolders)
 	hidden := argBool(args, walkHidden, true)
 	oneFS := argBool(args, walkOneFS, true)
+	cred, err := protocol.ArgCredential(args, walkCredential)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
+		r.smbWalk(ctx, t, u, depth, most, hidden, cred)
+		return
+	}
 
 	root, err := hostPath(path)
 	if err != nil {
@@ -76,7 +85,11 @@ func (r *runner) walk(ctx context.Context, t *task, args protocol.Args) {
 		w.Current = f.path
 		parent := filepath.Dir(f.path)
 		if parent == f.path {
-			parent = "" // a root
+			if u, ok := parseUNCPath(f.path); ok && u.Share != "" && u.Rel == "" {
+				parent = `\\` + u.Host
+			} else {
+				parent = "" // a root
+			}
 		}
 		dir, err := os.ReadDir(f.path)
 		if err != nil && len(dir) == 0 {

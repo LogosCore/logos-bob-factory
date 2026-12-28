@@ -183,7 +183,10 @@ var buildSchema = protocol.BuildSchema{
 		{
 			ID: "ls", Op: 4, Label: "List a directory", Default: true,
 			Result: protocol.ResultDirListing, Action: protocol.ActionListDir,
-			Params: []protocol.FieldSpec{{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Default: "."}},
+			Params: []protocol.FieldSpec{
+				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Default: ".", Order: 1},
+				smbCredentialParam(2, 2),
+			},
 		},
 		{
 			ID: "download", Op: 5, Label: "Download a file",
@@ -193,6 +196,7 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Required: true, Order: 1},
 				{Key: protocol.ParamMaxRate, Num: 2, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 2,
 					Description: "The most the file moves, bytes a second; 0 for no cap."},
+				smbCredentialParam(3, 3),
 			},
 		},
 		{
@@ -203,6 +207,7 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Required: true, Order: 1},
 				{Key: protocol.ParamMaxRate, Num: 2, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 2,
 					Description: "The most the file moves, bytes a second; 0 for no cap."},
+				smbCredentialParam(3, 3),
 			},
 		},
 		{
@@ -217,6 +222,7 @@ var buildSchema = protocol.BuildSchema{
 					Description: "Replace a file already there."},
 				{Key: protocol.ParamMaxRate, Num: 4, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 4,
 					Description: "The most the file moves, bytes a second; 0 for no cap."},
+				smbCredentialParam(5, 5),
 			},
 		},
 		{
@@ -232,6 +238,7 @@ var buildSchema = protocol.BuildSchema{
 					Description: "Replace a file already there."},
 				{Key: protocol.ParamMaxRate, Num: 4, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 4,
 					Description: "The most the file moves, bytes a second; 0 for no cap."},
+				smbCredentialParam(5, 5),
 			},
 		},
 		{
@@ -242,6 +249,7 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "path", Num: 1, Type: protocol.FieldString, Label: "Path", Required: true, Order: 1},
 				{Key: "recursive", Num: 2, Type: protocol.FieldBool, Label: "With what is in it", Default: false, Order: 2,
 					Description: "A folder that is not empty goes with everything in it."},
+				smbCredentialParam(3, 3),
 			},
 		},
 		{
@@ -258,6 +266,7 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "hidden", Num: 4, Type: protocol.FieldBool, Label: "Into hidden folders", Default: true, Order: 4},
 				{Key: "one_fs", Num: 5, Type: protocol.FieldBool, Label: "Stay on its file system", Default: true, Order: 5,
 					Description: "Folders on another file system (a mount, /proc) are not entered."},
+				smbCredentialParam(6, 6),
 			},
 		},
 		{
@@ -746,6 +755,7 @@ var buildSchema = protocol.BuildSchema{
 					Description: "Skip files larger than this; 0 for no limit."},
 				{Key: protocol.ParamMaxRate, Num: 5, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 5,
 					Description: "The most files move, bytes a second; 0 for no cap."},
+				smbCredentialParam(6, 6),
 			},
 		},
 	},
@@ -977,4 +987,12 @@ func isPackageLine(line string) bool {
 var artifactKinds = map[string]struct{ ext, mediaType string }{
 	"linux-elf":   {".bin", "application/x-executable"},
 	"windows-exe": {".exe", "application/vnd.microsoft.portable-executable"},
+}
+
+func smbCredentialParam(num, order int) protocol.FieldSpec {
+	return protocol.FieldSpec{
+		Key: protocol.ParamCredential, Num: num, Type: protocol.FieldCredential, Label: "Network share credential",
+		Accept: []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash}, Order: order,
+		Description: "Optional credential for accessing an unmounted SMB share (\\\\host\\share\\...).",
+	}
 }

@@ -97,9 +97,10 @@ type runner struct {
 	ops      []uint64
 	sched    *schedule
 	seen     map[string]time.Time
-	acks     [][]byte
-	errs     []protocol.ErrItem
-	sleepUpd *protocol.SleepUpdateItem
+	acks       [][]byte
+	errs       []protocol.ErrItem
+	identities []protocol.IdentityItem
+	sleepUpd   *protocol.SleepUpdateItem
 	// connUpd says the minion's connections again, after an edit
 	// (edit.go).
 	connUpd *protocol.ConnectionUpdateItem
@@ -217,7 +218,7 @@ func (r *runner) pending() bool {
 			return true
 		}
 	}
-	if feedback.pending() {
+	if feedback.pending() || len(r.identities) > 0 {
 		return true
 	}
 	for _, t := range r.tasks {
@@ -267,6 +268,10 @@ func (r *runner) outgoing() []any {
 		items = append(items, e)
 	}
 	r.errs = nil
+	for _, id := range r.identities {
+		items = append(items, id)
+	}
+	r.identities = nil
 	if r.sleepUpd != nil {
 		items = append(items, *r.sleepUpd)
 		r.sleepUpd = nil
@@ -947,7 +952,7 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 		r.write(t, []byte(r.greeting+"\n"), nil)
 		r.end(t, true, nil, "")
 	case opLs:
-		r.ls(t, ti.Args)
+		r.ls(ctx, t, ti.Args)
 	case opDownload:
 		r.download(ctx, t, ti.Args)
 	case opStreamDownload:
@@ -957,7 +962,7 @@ func (r *runner) run(ctx context.Context, t *task, ti protocol.TaskItem) {
 	case opStreamUpload:
 		r.upload(ctx, t, ti.Args, true)
 	case opRm:
-		r.rm(t, ti.Args)
+		r.rm(ctx, t, ti.Args)
 	case opWalk:
 		r.walk(ctx, t, ti.Args)
 	case opMassDownload:
@@ -1083,13 +1088,38 @@ func (r *runner) stopOthers(t *task) {
 	}
 }
 
+func (r *runner) taskIdentity(t *task, user, domain, credentialID string) {
+	item := protocol.IdentityItem{
+		T:          protocol.ItemIdentity,
+		Scope:      protocol.IdentityTask,
+		Task:       t.id,
+		User:       user,
+		Domain:     domain,
+		How:        protocol.IdentityNetwork,
+		Credential: credentialID,
+	}
+	r.mu.Lock()
+	r.identities = append(r.identities, item)
+	r.mu.Unlock()
+	r.nudge()
+}
+
 // ls lists a directory: a listing (docs: contracts/minion-messages.md,
 // Listings), from which core makes the task's dir_listing. A directory it
 // cannot read is a listing that says so, and the task fails.
-func (r *runner) ls(t *task, args protocol.Args) {
+func (r *runner) ls(ctx context.Context, t *task, args protocol.Args) {
 	path, _ := protocol.ArgString(args, lsPath)
 	if path == "" {
 		path = "."
+	}
+	cred, err := protocol.ArgCredential(args, lsCredential)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
+		r.smbLs(ctx, t, u, cred)
+		return
 	}
 	abs, err := hostPath(path)
 	if err != nil {
@@ -1098,7 +1128,11 @@ func (r *runner) ls(t *task, args protocol.Args) {
 	}
 	parent := filepath.Dir(abs)
 	if parent == abs {
-		parent = "" // a root
+		if u, ok := parseUNCPath(abs); ok && u.Share != "" && u.Rel == "" {
+			parent = `\\` + u.Host
+		} else {
+			parent = "" // a root
+		}
 	}
 	sep := string(filepath.Separator)
 	dir, err := os.ReadDir(abs)

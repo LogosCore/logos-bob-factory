@@ -130,13 +130,23 @@ func (r *runner) download(ctx context.Context, t *task, args protocol.Args) {
 // sendFile sends a file core asked for: as a download, or as a stream
 // (stream.go), which ends with other data.
 func (r *runner) sendFile(ctx context.Context, t *task, args protocol.Args, stream bool) {
-	key, rateKey := uint64(downloadPath), uint64(downloadMaxRate)
+	key, rateKey, credKey := uint64(downloadPath), uint64(downloadMaxRate), uint64(downloadCredential)
 	if stream {
-		key, rateKey = streamDownloadPath, streamDownloadMaxRate
+		key, rateKey, credKey = streamDownloadPath, streamDownloadMaxRate, streamDownloadCredential
 	}
 	path, _ := protocol.ArgString(args, key)
 	if path == "" {
 		r.end(t, false, nil, "no path")
+		return
+	}
+	maxRate, _ := protocol.ArgInt(args, rateKey)
+	cred, err := protocol.ArgCredential(args, credKey)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
+		r.sendSMBFile(ctx, t, u, cred, maxRate, stream)
 		return
 	}
 	abs, err := hostPath(path)
@@ -160,7 +170,6 @@ func (r *runner) sendFile(ctx context.Context, t *task, args protocol.Args, stre
 		return
 	}
 	x := newTransfer(abs, f, uint64(info.Size()), stream)
-	maxRate, _ := protocol.ArgInt(args, rateKey)
 	x.bucket = newRateBucket(maxRate, time.Now())
 	id := x.id
 	if failed := r.sendTransfer(ctx, t, x); failed != "" {

@@ -95,32 +95,39 @@ const (
 	sleepInterval = 1
 	sleepJitter   = 2
 
-	lsPath = 1
+	lsPath       = 1
+	lsCredential = 2
 
-	downloadPath    = 1
-	downloadMaxRate = 2
+	downloadPath       = 1
+	downloadMaxRate    = 2
+	downloadCredential = 3
 
-	streamDownloadPath    = 1
-	streamDownloadMaxRate = 2
+	streamDownloadPath       = 1
+	streamDownloadMaxRate    = 2
+	streamDownloadCredential = 3
 
-	uploadArgFile      = 1
-	uploadArgPath      = 2
-	uploadArgOverwrite = 3
-	uploadArgMaxRate   = 4
+	uploadArgFile       = 1
+	uploadArgPath       = 2
+	uploadArgOverwrite  = 3
+	uploadArgMaxRate    = 4
+	uploadArgCredential = 5
 
-	streamUploadStream    = 1
-	streamUploadPath      = 2
-	streamUploadOverwrite = 3
-	streamUploadMaxRate   = 4
+	streamUploadStream     = 1
+	streamUploadPath       = 2
+	streamUploadOverwrite  = 3
+	streamUploadMaxRate    = 4
+	streamUploadCredential = 5
 
-	rmPath      = 1
-	rmRecursive = 2
+	rmPath       = 1
+	rmRecursive  = 2
+	rmCredential = 3
 
 	walkPath       = 1
 	walkDepth      = 2
 	walkMaxFolders = 3
 	walkHidden     = 4
 	walkOneFS      = 5
+	walkCredential = 6
 
 	shellCommand = 1
 	shellTimeout = 2
@@ -267,4 +274,5 @@ const (
 	massDownloadMaxDays    = 3
 	massDownloadMaxSize    = 4
 	massDownloadMaxRate    = 5
+	massDownloadCredential = 6
 )

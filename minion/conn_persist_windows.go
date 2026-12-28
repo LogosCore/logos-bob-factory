@@ -18,7 +18,7 @@ func readPersistedConnBlob(valueName string) ([]byte, bool) {
 	if err := syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, keyPtr, 0, syscall.KEY_READ|regKeyWOW64_64, &h); err != nil {
 		return nil, false
 	}
-	defer syscall.RegCloseKey(h)
+	defer func() { _ = syscall.RegCloseKey(h) }() // read-only handle cleanup
 
 	namePtr, err := syscall.UTF16PtrFromString(valueName)
 	if err != nil {
@@ -56,7 +56,7 @@ func writePersistedConnBlob(valueName string, blob []byte) error {
 	if r1 != 0 {
 		return syscall.Errno(r1)
 	}
-	defer syscall.RegCloseKey(h)
+	defer func() { _ = syscall.RegCloseKey(h) }() // handle cleanup after write
 
 	namePtr, err := syscall.UTF16PtrFromString(valueName)
 	if err != nil {

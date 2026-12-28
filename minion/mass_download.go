@@ -26,6 +26,22 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 	maxDays, _ := protocol.ArgInt(args, massDownloadMaxDays)
 	maxSize, _ := protocol.ArgInt(args, massDownloadMaxSize)
 	maxRate, _ := protocol.ArgInt(args, massDownloadMaxRate)
+	cred, err := protocol.ArgCredential(args, massDownloadCredential)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+
+	var cutoff time.Time
+	if maxDays > 0 {
+		cutoff = time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
+	}
+	bucket := newRateBucket(maxRate, time.Now())
+
+	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
+		r.smbMassDownload(ctx, t, u, exts, cutoff, maxDays > 0, maxSize, bucket, cred)
+		return
+	}
 
 	root, err := hostPath(path)
 	if err != nil {
@@ -42,14 +58,12 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 		return
 	}
 
-	var cutoff time.Time
-	if maxDays > 0 {
-		cutoff = time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
-	}
-	bucket := newRateBucket(maxRate, time.Now())
+	r.massDownloadLocalQueue(ctx, t, root, []string{root}, exts, cutoff, maxDays > 0, maxSize, bucket, 0, 0)
+}
 
-	queue := []string{root}
-	m := protocol.MassFileDownload{Root: root}
+func (r *runner) massDownloadLocalQueue(ctx context.Context, t *task, root string, initial []string, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, initFolders, initEntries uint64) {
+	queue := append([]string(nil), initial...)
+	m := protocol.MassFileDownload{Root: root, Folders: initFolders, Entries: initEntries}
 	reported := time.Now()
 	report := func(force bool) {
 		if force || time.Since(reported) >= walkReport {
@@ -105,7 +119,7 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 				m.Failed++
 				continue
 			}
-			if maxDays > 0 && fi.ModTime().Before(cutoff) {
+			if checkAge && fi.ModTime().Before(cutoff) {
 				m.Skipped++
 				continue
 			}

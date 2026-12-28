@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -30,7 +31,7 @@ import (
 // receiving is a file core sends.
 type receiving struct {
 	offer protocol.FileOffer
-	file  *os.File
+	file  io.Writer
 	// have is how many bytes are written: the next chunk is from there.
 	have uint64
 	sum  hash.Hash
@@ -54,9 +55,9 @@ type receiving struct {
 // upload puts a file core sends on the host: upload's, or stream_upload's
 // (stream).
 func (r *runner) upload(ctx context.Context, t *task, args protocol.Args, stream bool) {
-	fileArg, pathArg, overwriteArg, rateArg := uint64(uploadArgFile), uint64(uploadArgPath), uint64(uploadArgOverwrite), uint64(uploadArgMaxRate)
+	fileArg, pathArg, overwriteArg, rateArg, credArg := uint64(uploadArgFile), uint64(uploadArgPath), uint64(uploadArgOverwrite), uint64(uploadArgMaxRate), uint64(uploadArgCredential)
 	if stream {
-		fileArg, pathArg, overwriteArg, rateArg = streamUploadStream, streamUploadPath, streamUploadOverwrite, streamUploadMaxRate
+		fileArg, pathArg, overwriteArg, rateArg, credArg = streamUploadStream, streamUploadPath, streamUploadOverwrite, streamUploadMaxRate, streamUploadCredential
 	}
 	offer, err := protocol.ArgFile(args, fileArg)
 	if err != nil {
@@ -71,6 +72,16 @@ func (r *runner) upload(ctx context.Context, t *task, args protocol.Args, stream
 	overwrite, _ := args[overwriteArg].(bool)
 	if path == "" {
 		r.end(t, false, nil, "no path")
+		return
+	}
+	maxRate, _ := protocol.ArgInt(args, rateArg)
+	cred, err := protocol.ArgCredential(args, credArg)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
+		r.uploadSMB(ctx, t, offer, u, overwrite, maxRate, cred)
 		return
 	}
 	dest, err := uploadPath(path, offer.Name, overwrite)
@@ -91,7 +102,6 @@ func (r *runner) upload(ctx context.Context, t *task, args protocol.Args, stream
 		}
 	}()
 	x := &receiving{offer: *offer, file: tmp, sum: sha256.New(), end: make(chan struct{}), sized: !offer.Stream}
-	maxRate, _ := protocol.ArgInt(args, rateArg)
 	x.bucket = newRateBucket(maxRate, time.Now())
 	if x.sized && offer.Size == 0 {
 		x.over = true
