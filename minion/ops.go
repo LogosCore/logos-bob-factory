@@ -276,4 +276,5 @@ const (
 	massDownloadMaxRate    = 5
 	massDownloadCredential = 6
 	massDownloadPaths      = 7
+	massDownloadSkipHashes = 8
 )

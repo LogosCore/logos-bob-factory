@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -45,8 +49,15 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 		cutoff = time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
 	}
 
+	skipRaw, _ := protocol.ArgString(args, massDownloadSkipHashes)
+	skip, err := decodeProgressHashes(skipRaw)
+	if err != nil {
+		r.end(t, false, nil, err.Error())
+		return
+	}
+
 	if u, ok := parseUNCPath(path); ok && !useAmbientWindowsShareFS(u, cred) {
-		r.smbMassDownload(ctx, t, u, exts, cutoff, maxDays > 0, maxSize, bucket, cred)
+		r.smbMassDownload(ctx, t, u, exts, cutoff, maxDays > 0, maxSize, bucket, cred, skip)
 		return
 	}
 
@@ -65,7 +76,7 @@ func (r *runner) massDownload(ctx context.Context, t *task, args protocol.Args) 
 		return
 	}
 
-	r.massDownloadLocalQueue(ctx, t, root, []string{root}, exts, cutoff, maxDays > 0, maxSize, bucket, 0, 0)
+	r.massDownloadLocalQueue(ctx, t, root, []string{root}, exts, cutoff, maxDays > 0, maxSize, bucket, 0, 0, skip)
 }
 
 // massDownloadList downloads an explicit list of local and/or SMB file paths,
@@ -168,7 +179,7 @@ func (r *runner) massDownloadList(ctx context.Context, t *task, paths []string, 
 	r.end(t, true, nil, "")
 }
 
-func (r *runner) massDownloadLocalQueue(ctx context.Context, t *task, root string, initial []string, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, initFolders, initEntries uint64) {
+func (r *runner) massDownloadLocalQueue(ctx context.Context, t *task, root string, initial []string, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, initFolders, initEntries uint64, skip map[[8]byte]struct{}) {
 	queue := append([]string(nil), initial...)
 	m := protocol.MassFileDownload{Root: root, Folders: initFolders, Entries: initEntries}
 	reported := time.Now()
@@ -214,6 +225,10 @@ func (r *runner) massDownloadLocalQueue(ctx context.Context, t *task, root strin
 				continue
 			}
 			if !e.Type().IsRegular() {
+				m.Skipped++
+				continue
+			}
+			if len(skip) > 0 && hasProgressHash(skip, full) {
 				m.Skipped++
 				continue
 			}
@@ -306,4 +321,70 @@ func normalizeExtensions(raw []string) map[string]bool {
 		return nil
 	}
 	return out
+}
+
+func normalizeProgressPath(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	isWinDrive := len(s) >= 2 && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z')) && s[1] == ':'
+	isUNC := strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "//")
+	if isWinDrive || isUNC {
+		s = strings.ReplaceAll(s, "/", `\`)
+		if isUNC {
+			rest := strings.TrimLeft(s, `\`)
+			var parts []string
+			for _, seg := range strings.Split(rest, `\`) {
+				if seg != "" {
+					parts = append(parts, seg)
+				}
+			}
+			return strings.ToLower(`\\` + strings.Join(parts, `\`))
+		}
+		drive := strings.ToLower(s[:2])
+		rest := s[2:]
+		if rest == "" {
+			return drive
+		}
+		var parts []string
+		for _, seg := range strings.Split(rest, `\`) {
+			if seg != "" {
+				parts = append(parts, seg)
+			}
+		}
+		if len(parts) == 0 {
+			return drive + `\`
+		}
+		return drive + `\` + strings.ToLower(strings.Join(parts, `\`))
+	}
+	return path.Clean(s)
+}
+
+func decodeProgressHashes(raw string) (map[[8]byte]struct{}, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	b, err := base64.RawStdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid skip_hashes: %w", err)
+	}
+	if len(b)%8 != 0 {
+		return nil, errors.New("invalid skip_hashes length")
+	}
+	out := make(map[[8]byte]struct{}, len(b)/8)
+	for i := 0; i < len(b); i += 8 {
+		var h [8]byte
+		copy(h[:], b[i:i+8])
+		out[h] = struct{}{}
+	}
+	return out, nil
+}
+
+func hasProgressHash(skip map[[8]byte]struct{}, rawPath string) bool {
+	sum := sha256.Sum256([]byte(normalizeProgressPath(rawPath)))
+	var h [8]byte
+	copy(h[:], sum[:8])
+	_, ok := skip[h]
+	return ok
 }

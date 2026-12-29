@@ -6,8 +6,8 @@ github.com/logoscore/logos-golang-factory-core v0.16.0 h1:Ho/+eGA/YKCwri5BFwW5Dm
 github.com/logoscore/logos-golang-factory-core v0.16.0/go.mod h1:yHJ6cSTPaIy7ABxI94TLmVvI/UTNNSZu6TJcASoD79A=
 github.com/logoscore/logos-golang-module-core v0.5.3 h1:RJFOx+KJJZ2ZEBThphzNee7a+F2Fo/50GuRqzhlRisE=
 github.com/logoscore/logos-golang-module-core v0.5.3/go.mod h1:XgLAGnF3GwFlXQqV6DAawXUTFxCjs+RbFsFSDVhi9CI=
-github.com/logoscore/logos-golang-protocol v0.96.0 h1:SflYlncbdn1Na3fabZmf5AiZv1PwczSmVqJEpMb9OIk=
-github.com/logoscore/logos-golang-protocol v0.96.0/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
+github.com/logoscore/logos-golang-protocol v0.96.1 h1:AWwCX/+JCisTo4Zmvf2IHDpKAhALyQp867V5ZtNexUQ=
+github.com/logoscore/logos-golang-protocol v0.96.1/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
 github.com/rabbitmq/amqp091-go v1.10.0 h1:STpn5XsHlHGcecLmMFCtg7mqq0RnD+zFr4uzukfVhBw=
 github.com/rabbitmq/amqp091-go v1.10.0/go.mod h1:Hy4jKW5kQART1u+JkDTF9YYOQUHXqMuhrgxOEeS7G4o=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

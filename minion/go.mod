@@ -8,7 +8,7 @@ require (
 	github.com/fxamacker/cbor/v2 v2.9.6
 	github.com/jcmturner/gofork v1.7.6
 	github.com/jcmturner/gokrb5/v8 v8.4.4
-	github.com/logoscore/logos-golang-protocol v0.96.0
+	github.com/logoscore/logos-golang-protocol v0.96.1
 )
 
 require (

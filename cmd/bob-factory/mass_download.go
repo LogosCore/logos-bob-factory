@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -57,14 +60,31 @@ func preprocessMassDownload(ctx context.Context, call factory.PreprocessCall) (f
 		wireArgs[protocol.ParamCredential] = cred
 	}
 
+	var progressPaths []string
+	if pf, hasPF := call.File("progress_file"); hasPF {
+		raw, err := call.ReadFile(ctx, pf)
+		if err != nil {
+			return factory.PreprocessResult{}, fmt.Errorf("read progress file: %w", err)
+		}
+		if len(raw) > maxMassDownloadListBytes {
+			return factory.PreprocessResult{}, fmt.Errorf("progress file is %d bytes, max is %d", len(raw), maxMassDownloadListBytes)
+		}
+		if firstNonEmptyLine(bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})) != "" {
+			progressPaths, err = parseMassDownloadFileList(raw, pf.Name)
+			if err != nil {
+				return factory.PreprocessResult{}, fmt.Errorf("parse progress file: %w", err)
+			}
+		}
+	}
+
 	switch mode {
 	case "walk":
-		path, _ := protocol.ArgString(call.Args, "path")
-		path = strings.TrimSpace(path)
-		if path == "" {
+		p, _ := protocol.ArgString(call.Args, "path")
+		p = strings.TrimSpace(p)
+		if p == "" {
 			return factory.PreprocessResult{}, errors.New("root folder path is required in walk mode")
 		}
-		wireArgs["path"] = path
+		wireArgs["path"] = p
 		presets, _ := protocol.ArgStrings(call.Args, "extension_presets")
 		extraRaw, _ := protocol.ArgString(call.Args, "extensions")
 		extraExts := strings.Split(extraRaw, ",")
@@ -76,6 +96,9 @@ func preprocessMassDownload(ctx context.Context, call factory.PreprocessCall) (f
 		}
 		if maxSize, ok := protocol.ArgInt(call.Args, "max_size"); ok && maxSize > 0 {
 			wireArgs["max_size"] = maxSize
+		}
+		if len(progressPaths) > 0 {
+			wireArgs["skip_hashes"] = encodeProgressHashes(progressPaths)
 		}
 		return factory.PreprocessResult{Args: wireArgs}, nil
 
@@ -97,6 +120,12 @@ func preprocessMassDownload(ctx context.Context, call factory.PreprocessCall) (f
 		paths, err := parseMassDownloadFileList(raw, file.Name)
 		if err != nil {
 			return factory.PreprocessResult{}, err
+		}
+		if len(progressPaths) > 0 {
+			paths = subtractProgressPaths(paths, progressPaths)
+			if len(paths) == 0 {
+				return factory.PreprocessResult{}, errors.New("all paths in file list are already in progress file")
+			}
 		}
 		wireArgs["paths"] = paths
 		return factory.PreprocessResult{Args: wireArgs}, nil
@@ -264,6 +293,88 @@ func mergeMassDownloadExtensions(presets, extra []string) []string {
 	}
 	for _, ext := range extra {
 		add(ext)
+	}
+	return out
+}
+
+// normalizeProgressPath canonicalizes a remote file path for resume matching:
+// Windows drive paths (C:\...) and SMB UNC paths (\\host\share\...) use '\'
+// separators and lowercase comparison; POSIX paths keep exact case.
+func normalizeProgressPath(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	isWinDrive := len(s) >= 2 && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z')) && s[1] == ':'
+	isUNC := strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "//")
+	if isWinDrive || isUNC {
+		s = strings.ReplaceAll(s, "/", `\`)
+		if isUNC {
+			rest := strings.TrimLeft(s, `\`)
+			parts := splitNonEmpty(rest, '\\')
+			return strings.ToLower(`\\` + strings.Join(parts, `\`))
+		}
+		drive := strings.ToLower(s[:2])
+		rest := s[2:]
+		if rest == "" {
+			return drive
+		}
+		parts := splitNonEmpty(rest, '\\')
+		if len(parts) == 0 {
+			return drive + `\`
+		}
+		return drive + `\` + strings.ToLower(strings.Join(parts, `\`))
+	}
+	return path.Clean(s)
+}
+
+func splitNonEmpty(s string, sep byte) []string {
+	var out []string
+	for _, seg := range strings.Split(s, string(sep)) {
+		if seg != "" {
+			out = append(out, seg)
+		}
+	}
+	return out
+}
+
+func hashProgressPath(raw string) [8]byte {
+	sum := sha256.Sum256([]byte(normalizeProgressPath(raw)))
+	var h [8]byte
+	copy(h[:], sum[:8])
+	return h
+}
+
+func encodeProgressHashes(paths []string) string {
+	seen := make(map[[8]byte]struct{}, len(paths))
+	buf := make([]byte, 0, len(paths)*8)
+	for _, p := range paths {
+		if normalizeProgressPath(p) == "" {
+			continue
+		}
+		h := hashProgressPath(p)
+		if _, ok := seen[h]; ok {
+			continue
+		}
+		seen[h] = struct{}{}
+		buf = append(buf, h[:]...)
+	}
+	return base64.RawStdEncoding.EncodeToString(buf)
+}
+
+func subtractProgressPaths(paths, progress []string) []string {
+	done := make(map[string]struct{}, len(progress))
+	for _, p := range progress {
+		if norm := normalizeProgressPath(p); norm != "" {
+			done[norm] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if _, ok := done[normalizeProgressPath(p)]; ok {
+			continue
+		}
+		out = append(out, p)
 	}
 	return out
 }

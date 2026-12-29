@@ -751,7 +751,7 @@ func (r *runner) walkAmbientWindowsServer(ctx context.Context, t *task, host str
 
 // smbMassDownload walks an SMB server or share breadth first and downloads
 // matching regular files over a single shared SMB2 session.
-func (r *runner) smbMassDownload(ctx context.Context, t *task, u uncPath, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, cred *protocol.Credential) {
+func (r *runner) smbMassDownload(ctx context.Context, t *task, u uncPath, exts map[string]bool, cutoff time.Time, checkAge bool, maxSize int64, bucket *rateBucket, cred *protocol.Credential, skip map[[8]byte]struct{}) {
 	if u.Share == "" && useAmbientWindowsServerEnum(cred) {
 		shares, err := ambientListShares(u.Host)
 		if err != nil {
@@ -762,7 +762,7 @@ func (r *runner) smbMassDownload(ctx context.Context, t *task, u uncPath, exts m
 		for _, s := range shares {
 			roots = append(roots, `\\`+u.Host+`\`+s.Name)
 		}
-		r.massDownloadLocalQueue(ctx, t, u.Full, roots, exts, cutoff, checkAge, maxSize, bucket, 1, uint64(len(shares)))
+		r.massDownloadLocalQueue(ctx, t, u.Full, roots, exts, cutoff, checkAge, maxSize, bucket, 1, uint64(len(shares)), skip)
 		return
 	}
 
@@ -850,6 +850,10 @@ func (r *runner) smbMassDownload(ctx context.Context, t *task, u uncPath, exts m
 				continue
 			}
 			if !fi.Mode().IsRegular() {
+				m.Skipped++
+				continue
+			}
+			if len(skip) > 0 && hasProgressHash(skip, full) {
 				m.Skipped++
 				continue
 			}

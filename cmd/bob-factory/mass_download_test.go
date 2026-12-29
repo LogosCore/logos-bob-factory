@@ -149,4 +149,51 @@ func TestPreprocessMassDownload(t *testing.T) {
 	if rep.Args[protocol.ParamMaxRate] != int64(65536) {
 		t.Fatalf("unexpected max_rate: %#v", rep.Args[protocol.ParamMaxRate])
 	}
+
+	// 3. List mode with progress_file subtracts already-downloaded paths (case-insensitive for Windows/UNC, exact for POSIX).
+	prog := store.File(protocol.NewID(), "progress.txt", "text/plain",
+		[]byte("/etc/hosts\n\\\\10.10.10.2\\finance\\q1.xlsx\n"))
+	list2 := store.File(protocol.NewID(), "list2.txt", "text/plain",
+		[]byte("/etc/hosts\n/etc/HOSTS\n\\\\10.10.10.2\\Finance\\Q1.xlsx\n/etc/passwd\n"))
+	rep, err = factorytest.Preprocess(t, buildSchema, pre, store, protocol.PreprocessRequest{
+		Command: "mass_download",
+		OS:      "linux",
+		Args: map[string]any{
+			"mode":          "list",
+			"file_list":     list2.ID,
+			"progress_file": prog.ID,
+		},
+		Files: map[string]protocol.BuildFile{
+			list2.ID: list2,
+			prog.ID:  prog,
+		},
+	})
+	if err != nil {
+		t.Fatalf("list resume error: %v", err)
+	}
+	paths, ok = rep.Args["paths"].([]string)
+	if !ok || !slices.Equal(paths, []string{"/etc/HOSTS", "/etc/passwd"}) {
+		t.Fatalf("unexpected resumed list paths: %#v", rep.Args["paths"])
+	}
+
+	// 4. Walk mode with progress_file emits compact skip_hashes.
+	rep, err = factorytest.Preprocess(t, buildSchema, pre, store, protocol.PreprocessRequest{
+		Command: "mass_download",
+		OS:      "windows",
+		Args: map[string]any{
+			"mode":          "walk",
+			"path":          `\\10.10.10.2\Finance`,
+			"progress_file": prog.ID,
+		},
+		Files: map[string]protocol.BuildFile{
+			prog.ID: prog,
+		},
+	})
+	if err != nil {
+		t.Fatalf("walk resume error: %v", err)
+	}
+	skipHashes, _ := rep.Args["skip_hashes"].(string)
+	if skipHashes == "" {
+		t.Fatalf("expected non-empty skip_hashes, got %+v", rep.Args)
+	}
 }
