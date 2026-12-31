@@ -2,12 +2,12 @@ github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNU
 github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/fxamacker/cbor/v2 v2.9.6 h1:NHZPxuUjJXQjX9itA785y/5NKSlI4HQ+S7noZsmI7hs=
 github.com/fxamacker/cbor/v2 v2.9.6/go.mod h1:4EaZp6ClVunETjQ4GHmGNzysDK91Lr+r6Yz6tJqzVCw=
-github.com/logoscore/logos-golang-factory-core v0.16.1 h1:DAbaBSImrDerMvOK0pQzBrNW3NRUVP6VO7O9+plBohg=
-github.com/logoscore/logos-golang-factory-core v0.16.1/go.mod h1:KM3SHF7RCmPs+16E7bHyOmY0vnT5lOTNQeNkLRZtz8g=
+github.com/logoscore/logos-golang-factory-core v0.17.0 h1:oh4s4IXYzyxIOsbjOTvgS3GW/Ekp6DyFb9C0Fk9vaws=
+github.com/logoscore/logos-golang-factory-core v0.17.0/go.mod h1:8aYE47ulQ82E+dB333ZxGQVSlTL+zKsxtuHQZfKhYS8=
 github.com/logoscore/logos-golang-module-core v0.6.0 h1:zYbTXDMTEiVpfYxcaAoabY9GwcAW3sxTspUsdT9RcDo=
 github.com/logoscore/logos-golang-module-core v0.6.0/go.mod h1:XgLAGnF3GwFlXQqV6DAawXUTFxCjs+RbFsFSDVhi9CI=
-github.com/logoscore/logos-golang-protocol v0.96.1 h1:AWwCX/+JCisTo4Zmvf2IHDpKAhALyQp867V5ZtNexUQ=
-github.com/logoscore/logos-golang-protocol v0.96.1/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
+github.com/logoscore/logos-golang-protocol v0.97.0 h1:7oqU58YRlMX+7BTbck6gFvvCc5YC8Ob453ZMoUM6t8s=
+github.com/logoscore/logos-golang-protocol v0.97.0/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
 github.com/rabbitmq/amqp091-go v1.10.0 h1:STpn5XsHlHGcecLmMFCtg7mqq0RnD+zFr4uzukfVhBw=
 github.com/rabbitmq/amqp091-go v1.10.0/go.mod h1:Hy4jKW5kQART1u+JkDTF9YYOQUHXqMuhrgxOEeS7G4o=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=

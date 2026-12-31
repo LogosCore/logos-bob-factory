@@ -36,6 +36,9 @@ var (
 		"upload":        factory.PostprocessorFunc(postprocessFileCommand),
 		"stream_upload": factory.PostprocessorFunc(postprocessFileCommand),
 		"rm":            factory.PostprocessorFunc(postprocessFileCommand),
+		"ifaces":        factory.PostprocessorFunc(postprocessIfaces),
+		"routes":        factory.PostprocessorFunc(postprocessRoutes),
+		"logons":        factory.PostprocessorFunc(postprocessLogons),
 	}
 )
 

@@ -382,7 +382,7 @@ var buildSchema = protocol.BuildSchema{
 		{
 			ID: "ifaces", Op: 28, Label: "List network interfaces", Default: true,
 			Description: "Lists the host's network interfaces: each one's name, index, MAC, addresses with their prefix lengths, MTU and flags (up, loopback, ...): a table.",
-			Result:      protocol.ResultTable,
+			Result:      protocol.ResultTable, Postprocess: true, APIScopes: []string{protocol.ScopeMachinesWrite},
 		},
 		{
 			ID: "netstat", Op: 29, Label: "List sockets", Default: true,
@@ -392,7 +392,7 @@ var buildSchema = protocol.BuildSchema{
 		{
 			ID: "routes", Op: 30, Label: "List routes", Default: true,
 			Description: "Lists the host's routing table, IPv4 and IPv6: each route's destination, gateway (empty on the link), interface, metric and flags (Linux) or protocol (Windows): a table.",
-			Result:      protocol.ResultTable,
+			Result:      protocol.ResultTable, Postprocess: true, APIScopes: []string{protocol.ScopeMachinesWrite},
 		},
 		{
 			ID: "arp", Op: 31, Label: "List neighbours (ARP)", Default: true,
@@ -402,7 +402,7 @@ var buildSchema = protocol.BuildSchema{
 		{
 			ID: "logons", Op: 32, Label: "List logons", Default: true,
 			Description: "Lists who is logged on to the host: each session's user, terminal or station, type, state, where it comes from, when it started and its leading process (Linux: logind's sessions, else utmp; Windows: every session that holds a user): a table.",
-			Result:      protocol.ResultTable,
+			Result:      protocol.ResultTable, Postprocess: true, APIScopes: []string{protocol.ScopeMachinesWrite},
 		},
 		{
 			ID: "software", Op: 33, Label: "List installed software", Default: true,
