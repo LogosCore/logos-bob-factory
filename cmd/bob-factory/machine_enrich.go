@@ -43,6 +43,59 @@ func postprocessLogons(ctx context.Context, call factory.PostprocessCall) (facto
 	})
 }
 
+func preprocessShell(_ context.Context, call factory.PreprocessCall) (factory.PreprocessResult, error) {
+	args := make(map[string]any, 2)
+	for _, key := range []string{"command", "timeout"} {
+		if value, ok := call.Args[key]; ok {
+			args[key] = value
+		}
+	}
+	return factory.PreprocessResult{Args: args}, nil
+}
+
+func postprocessShell(ctx context.Context, call factory.PostprocessCall) (factory.PostprocessResult, error) {
+	pass := factory.PostprocessPass(call.Result)
+	if !machineEnrichmentRequested(call) {
+		return pass, nil
+	}
+	raw, err := call.Out(ctx)
+	if err != nil {
+		slog.Warn("machine enrichment: read task output", "command", call.Command, "task_id", call.TaskID, "err", err)
+		return pass, nil
+	}
+	enrichMachineOutput(ctx, call, normalizeScriptOut(raw), false)
+	return pass, nil
+}
+
+func machineEnrichmentRequested(call factory.PostprocessCall) bool {
+	enabled, _ := protocol.ArgBool(call.Args, "enrich_machine")
+	return call.Result.OK && enabled && call.HasScope(protocol.ScopeMachinesWrite)
+}
+
+func enrichMachineOutput(ctx context.Context, call factory.PostprocessCall, out []byte, structured bool) {
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 {
+		return
+	}
+	enrichment := factory.MachineEnrichment{RawText: string(out)}
+	if structured && trimmed[0] == '{' && json.Valid(trimmed) {
+		var payload struct {
+			MachineEnrichment json.RawMessage `json:"machine_enrichment"`
+		}
+		if err := json.Unmarshal(trimmed, &payload); err == nil && len(payload.MachineEnrichment) > 0 {
+			parsed := enrichment
+			if err := json.Unmarshal(payload.MachineEnrichment, &parsed); err != nil {
+				slog.Warn("machine enrichment: decode script JSON", "command", call.Command, "task_id", call.TaskID, "err", err)
+			} else {
+				enrichment = parsed
+			}
+		}
+	}
+	if _, err := call.EnrichSessionMachine(ctx, enrichment); err != nil {
+		slog.Warn("machine enrichment: update session machine", "command", call.Command, "task_id", call.TaskID, "session_id", call.SessionID, "err", err)
+	}
+}
+
 func postprocessMachineTable(
 	ctx context.Context,
 	call factory.PostprocessCall,

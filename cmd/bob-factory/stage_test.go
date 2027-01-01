@@ -456,7 +456,11 @@ func op(id string) uint64 {
 func args(command string, byKey map[string]any) protocol.Args {
 	for _, c := range buildSchema.Commands {
 		if c.ID == command {
-			return protocol.WireArgs(c.Params, byKey)
+			params := c.Params
+			if len(c.WireParams) > 0 {
+				params = c.WireParams
+			}
+			return protocol.WireArgs(params, byKey)
 		}
 	}
 	panic("no command " + command)

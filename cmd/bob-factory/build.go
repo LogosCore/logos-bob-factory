@@ -272,9 +272,16 @@ var buildSchema = protocol.BuildSchema{
 		{
 			ID: "shell", Op: 11, Label: "Run a shell command",
 			Description: "Runs a command in the system shell (sh on Linux, cmd.exe on Windows) and answers with its output.",
+			Preprocess:  true, Postprocess: true, APIScopes: []string{protocol.ScopeMachinesWrite},
 			Params: []protocol.FieldSpec{
-				{Key: "command", Num: 1, Type: protocol.FieldString, Label: "Command", Required: true},
-				{Key: "timeout", Num: 2, Type: protocol.FieldDuration, Label: "Timeout", Default: "30s"},
+				{Key: "command", Type: protocol.FieldString, Label: "Command", Required: true, Order: 1},
+				{Key: "timeout", Type: protocol.FieldDuration, Label: "Timeout", Default: "30s", Order: 2},
+				{Key: "enrich_machine", Type: protocol.FieldBool, Label: "Enrich session machine", Default: false, Order: 3,
+					Description: "Parse supported recon output (ip a, ip ro, last, ipconfig /all, route print, quser, net session) into the session's Findings machine."},
+			},
+			WireParams: []protocol.FieldSpec{
+				{Key: "command", Num: 1, Type: protocol.FieldString, Required: true},
+				{Key: "timeout", Num: 2, Type: protocol.FieldDuration, Default: "30s"},
 			},
 		},
 		{
@@ -613,9 +620,8 @@ var buildSchema = protocol.BuildSchema{
 		},
 		{
 			ID: "run_script", Op: 40, Label: "Run a script", Default: true,
-			Description: "Runs a script (uploaded file or inline source) filelessly via stdin. Factory preprocess picks the interpreter and builds the wire invocation; postprocess normalizes output and auto-parses JSON into Data.",
-			Preprocess:  true,
-			Postprocess: true,
+			Description: "Runs a script (uploaded file or inline source) filelessly via stdin. Factory preprocess picks the interpreter and builds the wire invocation; postprocess normalizes output, auto-parses JSON into Data, and can enrich the session machine.",
+			Preprocess:  true, Postprocess: true, APIScopes: []string{protocol.ScopeMachinesWrite},
 			Params: []protocol.FieldSpec{
 				{Key: "script", Type: protocol.FieldFile, Label: "Script file", MaxSize: maxRunScriptBytes, Order: 1,
 					Description: "Uploaded script file to execute (give either Script file or Source)."},
@@ -633,6 +639,8 @@ var buildSchema = protocol.BuildSchema{
 				{Key: "args", Type: protocol.FieldString, Label: "Arguments", MaxLength: 4096, Order: 4,
 					Description: "Optional arguments passed to the script."},
 				{Key: "timeout", Type: protocol.FieldDuration, Label: "Timeout", Default: "30s", Order: 5},
+				{Key: "enrich_machine", Type: protocol.FieldBool, Label: "Enrich session machine", Default: false, Order: 6,
+					Description: "Parse supported recon output and an optional top-level machine_enrichment JSON object into the session's Findings machine."},
 			},
 			WireParams: []protocol.FieldSpec{
 				{Key: "program", Num: 1, Type: protocol.FieldString, Required: true},

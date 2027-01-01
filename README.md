@@ -50,7 +50,7 @@ this README says what BOB and its minion do.
 | 8 | `stream_upload` | `upload_stream`, `file_upload` | `stream` 1, `path` 2 (required), `overwrite` 3 (false) |
 | 9 | `rm` | `delete_path` | `path` 1 (required), `recursive` 2 (false) |
 | 10 | `walk` | `walk_dir`, `dir_walk` | `path` 1 (required), `depth` 2 (5), `max_folders` 3 (10000), `hidden` 4 (true), `one_fs` 5 (true) |
-| 11 | `shell` | | `command` 1 (required), `timeout` 2 (30s) |
+| 11 | `shell` | | `command` 1 (required), `timeout` 2 (30s), `enrich_machine` (factory-only, false) |
 | 12 | `switch` | legacy (`switch_connection`'s old id) | `conn` 1 (required), `for` 2 (0s) |
 | 13 | `volumes` | `list_volumes`, `volumes` | |
 | 14 | `feedback` | | `level` 1 (warning), `message` 2 (required) |
@@ -94,7 +94,13 @@ Actions](https://logoscore.github.io/logos-docs/contracts/task-results-and-actio
 - **`shell`** runs its command line in the system shell: `/bin/sh -c` in a
   process group of its own on Unix (`cmd.exe` on Windows: [The windows-exe
   program](#the-windows-exe-program)). A cancel or the timeout kills all of
-  it, what it started too.
+  it, what it started too. With `enrich_machine` on, successful output from
+  supported recon commands (`ip a`, `ip ro`, `last`, `ipconfig /all`,
+  `route print`, `quser`, `net session`) enriches the session's Findings
+  machine through Core. The factory-only option is stripped from wire args.
+- **`run_script`** offers the same opt-in raw-output enrichment. Its JSON output
+  may also carry a top-level `machine_enrichment` object with hostname, OS,
+  interfaces, routes, logins, or raw text. Both hooks require `machines:write`.
 - **`ls`** sends a big directory in pieces of 500 entries, several to a
   result part while the message has room; a piece is cut sooner when its
   entries would not fit half a message.
@@ -128,7 +134,9 @@ Actions](https://logoscore.github.io/logos-docs/contracts/task-results-and-actio
 
 Nine commands answer with a `table`: their columns on the first part, then
 their rows, in parts of half a message each (a text cell cut to half a
-part); core searches, sorts and pages them, and offers them as CSV.
+part); core searches, sorts and pages them, and offers them as CSV. Successful
+`ifaces`, `routes`, and `logons` tasks also enrich the session's Findings machine
+with interfaces, gatewayed routes, and collapsed user footprints.
 
 - **`env`** lists the minion's environment variables, name and value, by
   name; Windows' own of a drive's working directory (`=C:`) as they are.

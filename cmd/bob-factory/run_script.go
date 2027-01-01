@@ -28,9 +28,11 @@ var (
 	preprocessors = map[string]factory.Preprocessor{
 		"run_script":    factory.PreprocessorFunc(preprocessRunScript),
 		"mass_download": factory.PreprocessorFunc(preprocessMassDownload),
+		"shell":         factory.PreprocessorFunc(preprocessShell),
 	}
 	postprocessors = map[string]factory.Postprocessor{
 		"run_script":    factory.PostprocessorFunc(postprocessRunScript),
+		"shell":         factory.PostprocessorFunc(postprocessShell),
 		"ls":            factory.PostprocessorFunc(postprocessFileCommand),
 		"download":      factory.PostprocessorFunc(postprocessFileCommand),
 		"upload":        factory.PostprocessorFunc(postprocessFileCommand),
@@ -145,6 +147,9 @@ func postprocessRunScript(ctx context.Context, call factory.PostprocessCall) (fa
 		res = factory.PostprocessFail(msg).WithExit(*call.Result.Exit)
 	}
 
+	if machineEnrichmentRequested(call) {
+		enrichMachineOutput(ctx, call, normalized, true)
+	}
 	return res, nil
 }
 
